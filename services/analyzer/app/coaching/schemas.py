@@ -10,6 +10,19 @@ from pydantic import BaseModel, Field
 
 from app.schemas import EngineEvaluation
 
+Theme = Literal[
+    "tactics",
+    "hanging_piece",
+    "king_safety",
+    "development",
+    "pawn_structure",
+    "piece_activity",
+    "endgame_technique",
+    "missed_mate",
+    "allowed_mate",
+    "other",
+]
+
 
 class Passage(BaseModel):
     """A reference text the model may cite. Filled by RAG later; empty for now."""
@@ -17,6 +30,7 @@ class Passage(BaseModel):
     id: str = Field(description="Stable citation ID, for example 'P1'.")
     text: str
     source: str | None = None
+    themes: list[Theme] = []
 
 
 class CoachingInput(BaseModel):
@@ -39,20 +53,6 @@ class CoachingInput(BaseModel):
         "in UCI. Shows how the opponent punishes the mistake.",
     )
     passages: list[Passage] = Field(default_factory=list)
-
-
-Theme = Literal[
-    "tactics",
-    "hanging_piece",
-    "king_safety",
-    "development",
-    "pawn_structure",
-    "piece_activity",
-    "endgame_technique",
-    "missed_mate",
-    "allowed_mate",
-    "other",
-]
 
 
 class CoachingNote(BaseModel):
