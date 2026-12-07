@@ -20,6 +20,8 @@ export type CriticalPosition = {
   evaluation_after: EngineEvaluation;
   provenance_before: EngineProvenance;
   provenance_after: EngineProvenance;
+  best_move_after?: string | null;
+  principal_variation_after?: string[];
 };
 
 export type AnalysisResponse = {
