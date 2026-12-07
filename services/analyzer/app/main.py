@@ -1,14 +1,34 @@
-from fastapi import FastAPI, HTTPException
+from functools import lru_cache
+from typing import Annotated
+
+import chess
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.analysis import analyze, mistakes
+from app.coaching.coach import coach_position, coaching_input_from_analysis
+from app.coaching.deepseek import CompleteJSON, DeepSeekClient, DeepSeekError
+from app.coaching.schemas import CoachingNote
 from app.pgn import PGNError
-from app.schemas import AnalysisResponse
+from app.schemas import AnalysisResponse, MoveAnalysis
 
 
 class AnalysisRequest(BaseModel):
     pgn: str
+
+
+class CoachingIssue(BaseModel):
+    code: str
+    detail: str
+
+
+class CoachingResponse(BaseModel):
+    """A verified note, or no note plus the problems that blocked it."""
+
+    note: CoachingNote | None
+    issues: list[CoachingIssue]
+    attempts: int
 
 
 app = FastAPI(title="TempoLab Analyzer")
@@ -33,3 +53,45 @@ def analyze_game(request: AnalysisRequest):
         raise HTTPException(status_code=400, detail=str(error)) from error
     mistakelist = mistakes(analysis)
     return {"analysis": analysis, "critical_positions": mistakelist}
+
+
+@lru_cache
+def _deepseek_client() -> DeepSeekClient:
+    return DeepSeekClient()
+
+
+def get_complete_json() -> CompleteJSON:
+    try:
+        return _deepseek_client().complete_json
+    except DeepSeekError as error:
+        raise HTTPException(
+            status_code=503, detail="Coaching is not configured: DEEPSEEK_API_KEY"
+        ) from error
+
+
+@app.post("/api/v1/coach", response_model=CoachingResponse)
+def coach_move(
+    move: MoveAnalysis,
+    complete_json: Annotated[CompleteJSON, Depends(get_complete_json)],
+):
+    """Coach one critical position from a previous /api/v1/analyze response."""
+    try:
+        board = chess.Board(move.fen_before)
+        legal = chess.Move.from_uci(move.move) in board.legal_moves
+    except ValueError:
+        legal = False
+    if not legal:
+        raise HTTPException(status_code=400, detail="Move is not legal in fen_before")
+
+    position = coaching_input_from_analysis(move.model_dump())
+    try:
+        result = coach_position(position, complete_json)
+    except DeepSeekError as error:
+        raise HTTPException(
+            status_code=502, detail="Coaching provider failed"
+        ) from error
+    return {
+        "note": result.note,
+        "issues": [vars(issue) for issue in result.issues],
+        "attempts": result.attempts,
+    }
