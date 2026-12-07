@@ -1,0 +1,74 @@
+"""Data passed to and returned from the coaching LLM.
+
+Moves are always UCI strings (for example "e2e4") so code can check them
+against python-chess and the engine line without parsing prose.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.schemas import EngineEvaluation
+
+
+class Passage(BaseModel):
+    """A reference text the model may cite. Filled by RAG later; empty for now."""
+
+    id: str = Field(description="Stable citation ID, for example 'P1'.")
+    text: str
+    source: str | None = None
+
+
+class CoachingInput(BaseModel):
+    """Everything the model is allowed to know about one critical position."""
+
+    fen_before: str
+    move_played: str = Field(description="The move the player made, in UCI.")
+    evaluation_before: EngineEvaluation
+    evaluation_after: EngineEvaluation
+    centipawn_change: int | None = Field(
+        description="Evaluation change for the mover; negative means it got worse."
+    )
+    best_move: str | None = Field(description="Stockfish's best move, in UCI.")
+    principal_variation: list[str] = Field(
+        description="Stockfish's best line from fen_before, in UCI."
+    )
+    passages: list[Passage] = Field(default_factory=list)
+
+
+Theme = Literal[
+    "tactics",
+    "hanging_piece",
+    "king_safety",
+    "development",
+    "pawn_structure",
+    "piece_activity",
+    "endgame_technique",
+    "missed_mate",
+    "allowed_mate",
+    "other",
+]
+
+
+class CoachingNote(BaseModel):
+    """What the model must return for one critical position."""
+
+    headline: str = Field(description="One short sentence a player can remember.")
+    what_went_wrong: str = Field(
+        description="Why the played move is worse, in plain language."
+    )
+    better_idea: str = Field(
+        description="The idea behind the engine's best move, in plain language."
+    )
+    better_move: str | None = Field(
+        description="The move recommended instead, in UCI. Must be the engine's best move."
+    )
+    key_line: list[str] = Field(
+        description="Moves the explanation relies on, in UCI, starting from fen_before. "
+        "Must be a prefix of the engine's principal variation."
+    )
+    themes: list[Theme] = Field(default_factory=list)
+    citations: list[str] = Field(
+        default_factory=list,
+        description="IDs of passages used. Must be empty when no passages are given.",
+    )
