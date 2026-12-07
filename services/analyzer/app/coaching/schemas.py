@@ -33,6 +33,11 @@ class CoachingInput(BaseModel):
     principal_variation: list[str] = Field(
         description="Stockfish's best line from fen_before, in UCI."
     )
+    refutation_line: list[str] = Field(
+        default_factory=list,
+        description="Stockfish's best line after the played move (from fen_after), "
+        "in UCI. Shows how the opponent punishes the mistake.",
+    )
     passages: list[Passage] = Field(default_factory=list)
 
 
