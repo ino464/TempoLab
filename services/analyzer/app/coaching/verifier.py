@@ -137,6 +137,7 @@ def _allowed_san(position: CoachingInput) -> set[str]:
     board = chess.Board(position.fen_before)
     allowed = _san_along(position.fen_before, [position.move_played])
     allowed |= _san_along(position.fen_before, position.principal_variation)
+    allowed |= _san_along(position.fen_before, position.second_line)
     if _is_legal(board, position.move_played):
         board.push_uci(position.move_played)
         allowed |= _san_along(board.fen(), position.refutation_line)

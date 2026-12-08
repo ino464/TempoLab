@@ -174,7 +174,13 @@ class CoachingAPITests(unittest.TestCase):
         self.assertEqual((body["puzzles"], body["note"]["better_move"]), ([], "d8h4"))
 
     def test_a_good_move_gets_an_explanation(self):
-        good = {**MOVE, "move": "d8h4"}  # the engine's move
+        good = {  # the engine's move: mate in one
+            **MOVE,
+            "move": "d8h4",
+            "fen_after": "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
+            "evaluation_after": {"centipawns": None, "mate": 0},
+            "principal_variation_after": [],
+        }
         explanation = {
             "headline": "2... Qh4# ends the game at once.",
             "idea": "White's pawn moves left the king open on the diagonal.",
@@ -191,16 +197,17 @@ class CoachingAPITests(unittest.TestCase):
 
         self.use(explain)
         body = self.client.post("/api/v1/coach", json=good).json()
-        self.assertEqual(body["kind"], "explanation")
+        self.assertEqual((body["label"], body["kind"]), ("good", "explanation"))
         self.assertIsNone(body["note"])
         self.assertEqual(body["explanation"]["headline"], explanation["headline"])
-        self.assertIn("This move was not a mistake", seen["system"])
+        self.assertIn("This move was fine", seen["system"])
         self.assertEqual(self.examples_for.call_args.kwargs["move"], "d8h4")
         self.pick.assert_not_called()
 
     def test_a_mistake_is_marked_as_one(self):
         self.use(lambda messages: NOTE)
         body = self.client.post("/api/v1/coach", json=MOVE).json()
+        self.assertEqual(body["label"], "blunder")  # missed mate in one
         self.assertEqual((body["kind"], body["explanation"]), ("mistake", None))
         self.assertIsNone(self.examples_for.call_args.kwargs["move"])
 

@@ -68,6 +68,13 @@ class CoachingInput(BaseModel):
         description="Stockfish's best line after the played move (from fen_after), "
         "in UCI. Shows how the opponent punishes the mistake.",
     )
+    second_best_move: str | None = Field(
+        default=None, description="Stockfish's second choice before the move, in UCI."
+    )
+    second_line: list[str] = Field(
+        default_factory=list, description="Stockfish's line for its second choice."
+    )
+    second_evaluation: EngineEvaluation | None = None
     passages: list[Passage] = Field(default_factory=list)
     games: list[GameExample] = Field(default_factory=list)
 

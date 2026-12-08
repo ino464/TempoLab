@@ -5,11 +5,12 @@ import unittest
 import chess
 
 from app.coaching.coach import (
+    NOTE_KINDS,
+    coach_for_label,
     coaching_input_from_analysis,
     explain_position,
-    note_kind,
 )
-from app.coaching.prompt import build_explanation_messages
+from app.coaching.prompt import build_explanation_messages, build_messages
 from app.coaching.schemas import MoveExplanation
 from app.coaching.verifier import verify_explanation
 
@@ -48,29 +49,58 @@ class FakeDeepSeek:
         return self.replies.pop(0)
 
 
-class NoteKindTests(unittest.TestCase):
-    def test_engine_move_is_explained(self):
-        self.assertEqual(note_kind(E4), "explanation")
+class PresetTests(unittest.TestCase):
+    def test_each_label_gets_the_right_note(self):
+        self.assertEqual(
+            NOTE_KINDS,
+            {
+                "blunder": "mistake",
+                "mistake": "mistake",
+                "good": "explanation",
+                "great": "explanation",
+                "brilliant": "explanation",
+            },
+        )
 
-    def test_small_loss_is_explained_and_big_loss_is_a_mistake(self):
-        other = {**E4, "move": "d2d4"}
-        self.assertEqual(note_kind({**other, "centipawn": -20}), "explanation")
-        self.assertEqual(note_kind({**other, "centipawn": -50}), "mistake")
-        self.assertEqual(note_kind({**other, "centipawn": -300}), "mistake")
+    def test_each_label_has_its_own_instructions(self):
+        position = coaching_input_from_analysis(E4)
+        prompts = {}
+        for label in ("good", "great", "brilliant"):
+            fake = FakeDeepSeek(EXPLANATION)
+            result = coach_for_label(position, label, fake)
+            self.assertEqual(result.note.headline, EXPLANATION["headline"])
+            system, user = fake.calls[0]
+            self.assertIn(f"Label: {label}", user["content"])
+            prompts[label] = system["content"]
+        self.assertIn("only good move", prompts["great"])
+        self.assertIn("sacrificed material", prompts["brilliant"])
+        self.assertEqual(len(set(prompts.values())), 3)
 
-    def test_mate_changes_use_the_critical_position_rules(self):
-        # After 1. f3 e5 2. g4, Black missed mate in one with 2... Nc6.
-        missed_mate = {
-            **E4,
-            "centipawn": None,
-            "move": "b8c6",
-            "fen_before": "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2",
-            "fen_after": "r1bqkbnr/pppp1ppp/2n5/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
-            "best_move_before": "d8h4",
-            "evaluation_before": {"centipawns": None, "mate": -1},
-            "evaluation_after": {"centipawns": -50, "mate": None},
-        }
-        self.assertEqual(note_kind(missed_mate), "mistake")
+    def test_blunders_and_mistakes_get_different_instructions(self):
+        position = coaching_input_from_analysis(E4)
+        blunder = build_messages(position, "blunder")
+        mistake = build_messages(position, "mistake")
+        self.assertIn("was a blunder", blunder[0]["content"])
+        self.assertIn("wasn't a disaster", mistake[0]["content"])
+        self.assertIn("Label: blunder", blunder[1]["content"])
+
+    def test_great_moves_can_show_the_second_choice(self):
+        position = coaching_input_from_analysis(
+            {
+                **E4,
+                "second_best_move_before": "d2d4",
+                "second_principal_variation_before": ["d2d4", "d7d5"],
+                "second_evaluation_before": {"centipawns": -200, "mate": None},
+            }
+        )
+        fake = FakeDeepSeek(
+            {**EXPLANATION, "what_next": "After 1. d4 d5 you'd be worse here."}
+        )
+        result = coach_for_label(position, "great", fake)
+        self.assertIsNotNone(result.note)  # the second choice's moves are allowed
+        user = fake.calls[0][1]["content"]
+        self.assertIn("Second choice: 1. d4 (-2.00 (Black is better))", user)
+        self.assertIn("Second choice's line: 1. d4 d5", user)
 
 
 class ExplanationTests(unittest.TestCase):
@@ -79,7 +109,7 @@ class ExplanationTests(unittest.TestCase):
 
     def test_prompt_asks_for_an_explanation(self):
         system, user = build_explanation_messages(self.position)
-        self.assertIn("This move was not a mistake", system["content"])
+        self.assertIn("This move was fine", system["content"])
         self.assertIn('"what_next"', system["content"])
         self.assertNotIn('"better_move"', system["content"])
         self.assertIn(

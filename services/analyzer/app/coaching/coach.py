@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from app.analysis import mistakes
+from app.classify import MoveLabel
 from app.coaching.deepseek import CompleteJSON
 from app.coaching.prompt import build_explanation_messages, build_messages
 from app.coaching.schemas import CoachingInput, CoachingNote, MoveExplanation, Passage
@@ -20,9 +20,15 @@ from app.coaching.verifier import Issue, verify, verify_explanation
 
 NoteKind = Literal["mistake", "explanation"]
 
-# A move that loses at least this much (in centipawns) gets a mistake note.
-# Anything smaller is explained instead: there's no real error to point at.
-MISTAKE_THRESHOLD = 50
+# Blunders and mistakes get a note on what went wrong; every other label gets
+# an explanation of what the move does.
+NOTE_KINDS: dict[MoveLabel, NoteKind] = {
+    "blunder": "mistake",
+    "mistake": "mistake",
+    "good": "explanation",
+    "great": "explanation",
+    "brilliant": "explanation",
+}
 
 
 @dataclass
@@ -45,30 +51,31 @@ def coaching_input_from_analysis(
         best_move=move["best_move_before"],
         principal_variation=move["principal_variation_before"],
         refutation_line=move["principal_variation_after"],
+        second_best_move=move.get("second_best_move_before"),
+        second_line=move.get("second_principal_variation_before") or [],
+        second_evaluation=move.get("second_evaluation_before"),
         passages=passages or [],
     )
 
 
-def note_kind(move: dict[str, Any]) -> NoteKind:
-    """Mistake note or explanation, for one MoveAnalysis dict.
-
-    The engine's own move, or a small loss, is explained. A bigger loss, or a
-    worse forced-mate situation (same rules as the critical positions), is
-    treated as a mistake.
-    """
-    if move["move"] == move["best_move_before"]:
-        return "explanation"
-    if move["centipawn"] is not None:
-        return "mistake" if move["centipawn"] <= -MISTAKE_THRESHOLD else "explanation"
-    return "mistake" if mistakes([move]) else "explanation"
+def coach_for_label(
+    position: CoachingInput, label: MoveLabel, complete_json: CompleteJSON
+) -> CoachingResult:
+    """The right note for the move's label: a mistake note or an explanation."""
+    if NOTE_KINDS[label] == "mistake":
+        return coach_position(position, complete_json, label=label)
+    return explain_position(position, complete_json, label=label)
 
 
 def coach_position(
-    position: CoachingInput, complete_json: CompleteJSON, max_attempts: int = 2
+    position: CoachingInput,
+    complete_json: CompleteJSON,
+    max_attempts: int = 2,
+    label: MoveLabel = "mistake",
 ) -> CoachingResult:
-    """A verified CoachingNote on a mistake."""
+    """A verified CoachingNote on a blunder or mistake."""
     return _ask(
-        build_messages(position),
+        build_messages(position, label),
         CoachingNote,
         verify,
         position,
@@ -78,11 +85,14 @@ def coach_position(
 
 
 def explain_position(
-    position: CoachingInput, complete_json: CompleteJSON, max_attempts: int = 2
+    position: CoachingInput,
+    complete_json: CompleteJSON,
+    max_attempts: int = 2,
+    label: MoveLabel = "good",
 ) -> CoachingResult:
-    """A verified MoveExplanation on a move that wasn't a mistake."""
+    """A verified MoveExplanation on a good, great or brilliant move."""
     return _ask(
-        build_explanation_messages(position),
+        build_explanation_messages(position, label),
         MoveExplanation,
         verify_explanation,
         position,
