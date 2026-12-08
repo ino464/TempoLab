@@ -62,10 +62,12 @@ class CoachingAPITests(unittest.TestCase):
         self.client = TestClient(app, raise_server_exceptions=False)
         self.addCleanup(app.dependency_overrides.clear)
         # Tests must not depend on whether the local games index is built.
-        patcher = unittest.mock.patch("app.main.examples_for", return_value=[])
+        patcher = unittest.mock.patch(
+            "app.coaching.pipeline.examples_for", return_value=[]
+        )
         self.examples_for = patcher.start()
         self.addCleanup(patcher.stop)
-        patcher = unittest.mock.patch("app.main.pick", return_value=[])
+        patcher = unittest.mock.patch("app.coaching.pipeline.pick", return_value=[])
         self.pick = patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -99,17 +101,22 @@ class CoachingAPITests(unittest.TestCase):
 
     def test_recently_seen_ids_reach_the_retriever(self):
         self.use(lambda messages: NOTE)
-        with unittest.mock.patch("app.main.retrieve", return_value=[]) as retrieve:
+        with unittest.mock.patch(
+            "app.coaching.pipeline.retrieve", return_value=[]
+        ) as retrieve:
             self.client.post(
                 "/api/v1/coach", json={**MOVE, "recent_passage_ids": ["P1", "P2"]}
             )
         self.assertEqual(retrieve.call_args.kwargs["recent_ids"], ["P1", "P2"])
+        self.assertEqual(retrieve.call_args.kwargs["label"], "blunder")
 
     def test_retrieval_failure_still_coaches(self):
         self.use(lambda messages: NOTE)
         with (
-            unittest.mock.patch("app.main.retrieve", side_effect=OSError("disk")),
-            self.assertLogs("app.main", level="ERROR"),
+            unittest.mock.patch(
+                "app.coaching.pipeline.retrieve", side_effect=OSError("disk")
+            ),
+            self.assertLogs("app.coaching.pipeline", level="ERROR"),
         ):
             response = self.client.post("/api/v1/coach", json=MOVE)
         self.assertEqual(response.status_code, 200)
@@ -142,7 +149,7 @@ class CoachingAPITests(unittest.TestCase):
     def test_game_lookup_failure_still_coaches(self):
         self.examples_for.side_effect = OSError("locked")
         self.use(lambda messages: NOTE)
-        with self.assertLogs("app.main", level="ERROR"):
+        with self.assertLogs("app.coaching.pipeline", level="ERROR"):
             response = self.client.post("/api/v1/coach", json=MOVE)
         self.assertIsNotNone(response.json()["note"])
 
@@ -169,7 +176,7 @@ class CoachingAPITests(unittest.TestCase):
     def test_puzzle_failure_still_coaches(self):
         self.pick.side_effect = OSError("locked")
         self.use(lambda messages: NOTE)
-        with self.assertLogs("app.main", level="ERROR"):
+        with self.assertLogs("app.coaching.pipeline", level="ERROR"):
             body = self.client.post("/api/v1/coach", json=MOVE).json()
         self.assertEqual((body["puzzles"], body["note"]["better_move"]), ([], "d8h4"))
 
