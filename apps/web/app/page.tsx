@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 
 import {
@@ -285,7 +286,15 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">TempoLab</h1>
+      <h1>
+        <Image
+          src="/wordmark.svg"
+          alt="TempoLab"
+          width={195}
+          height={48}
+          priority
+        />
+      </h1>
 
       <label htmlFor="pgn">Game PGN</label>
       <textarea
