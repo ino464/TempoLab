@@ -54,6 +54,55 @@ class EngineProvenanceTests(unittest.TestCase):
             result = analyze_position(chess.STARTING_FEN, depth=8)
         self.assertIsNone(result["provenance"]["reported_depth"])
 
+    def test_reports_the_second_choice(self):
+        engine = MagicMock()
+        engine.id = {"name": "Stockfish"}
+        engine.analyse.return_value = [
+            {
+                "score": chess.engine.PovScore(chess.engine.Cp(40), chess.WHITE),
+                "pv": [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")],
+                "depth": 8,
+            },
+            {
+                "score": chess.engine.PovScore(chess.engine.Cp(-20), chess.WHITE),
+                "pv": [chess.Move.from_uci("a2a3")],
+                "depth": 8,
+            },
+        ]
+        with (
+            patch("app.engine.STOCKFISH_PATH") as path,
+            patch(
+                "app.engine.chess.engine.SimpleEngine.popen_uci", return_value=engine
+            ),
+        ):
+            path.is_file.return_value = True
+            result = analyze_position(chess.STARTING_FEN, depth=8)
+        self.assertEqual(engine.analyse.call_args.kwargs["multipv"], 2)
+        self.assertEqual(result["best_move"], "e2e4")
+        self.assertEqual(result["second_best_move"], "a2a3")
+        self.assertEqual(result["second_principal_variation"], ["a2a3"])
+        self.assertEqual(result["second_evaluation"], {"centipawns": -20, "mate": None})
+
+    def test_a_single_legal_move_has_no_second_choice(self):
+        engine = MagicMock()
+        engine.id = {"name": "Stockfish"}
+        engine.analyse.return_value = [
+            {
+                "score": chess.engine.PovScore(chess.engine.Cp(0), chess.WHITE),
+                "pv": [chess.Move.from_uci("e2e4")],
+            }
+        ]
+        with (
+            patch("app.engine.STOCKFISH_PATH") as path,
+            patch(
+                "app.engine.chess.engine.SimpleEngine.popen_uci", return_value=engine
+            ),
+        ):
+            path.is_file.return_value = True
+            result = analyze_position(chess.STARTING_FEN, depth=8)
+        self.assertIsNone(result["second_best_move"])
+        self.assertIsNone(result["second_evaluation"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.classify import MoveLabel
+
 
 class EngineEvaluation(BaseModel):
     """Stockfish's score from White's perspective."""
@@ -38,6 +40,16 @@ class MoveAnalysis(BaseModel):
     principal_variation_after: list[str]
     evaluation_after: EngineEvaluation
     provenance_after: EngineProvenance
+    second_best_move_before: str | None = Field(
+        default=None, description="Stockfish's second choice before the move."
+    )
+    second_principal_variation_before: list[str] = Field(default_factory=list)
+    second_evaluation_before: EngineEvaluation | None = None
+    classification: MoveLabel = Field(
+        default="good",
+        description="blunder, mistake, good, great or brilliant, from the "
+        "engine's numbers (see app.classify).",
+    )
 
 
 class AnalysisResponse(BaseModel):
