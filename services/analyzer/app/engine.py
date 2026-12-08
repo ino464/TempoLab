@@ -11,7 +11,13 @@ STOCKFISH_PATH = (
 )
 
 
+def _evaluation(info: chess.engine.InfoDict) -> dict[str, int | None]:
+    score = info["score"].white()
+    return {"centipawns": score.score(), "mate": score.mate()}
+
+
 def analyze_position(fen: str, depth: int = 14) -> dict[str, object]:
+    """Stockfish's best line, plus its second choice for judging "only moves"."""
     if depth < 1:
         raise ValueError("Analysis Depth must be atleast 1.")
 
@@ -30,23 +36,29 @@ def analyze_position(fen: str, depth: int = 14) -> dict[str, object]:
     try:
         search_started_at = datetime.now(UTC).isoformat()
         search_start = perf_counter()
-        info = engine.analyse(board, chess.engine.Limit(depth=depth))
+        infos = engine.analyse(board, chess.engine.Limit(depth=depth), multipv=2)
         search_duration_ms = (perf_counter() - search_start) * 1000
         engine_name = engine.id.get("name", "Stockfish")
     finally:
         engine.quit()
 
-    score = info["score"].white()
+    if isinstance(infos, dict):  # some engines ignore multipv
+        infos = [infos]
+    info = infos[0]
     principal_variation = info.get("pv", [])
+    # With one legal move there is no second choice.
+    second = infos[1] if len(infos) > 1 and infos[1].get("pv") else None
 
     return {
         "fen": board.fen(),
-        "evaluation": {
-            "centipawns": score.score(),
-            "mate": score.mate(),
-        },
+        "evaluation": _evaluation(info),
         "best_move": principal_variation[0].uci() if principal_variation else None,
         "principal_variation": [move.uci() for move in principal_variation],
+        "second_best_move": second["pv"][0].uci() if second else None,
+        "second_principal_variation": (
+            [move.uci() for move in second["pv"]] if second else []
+        ),
+        "second_evaluation": _evaluation(second) if second else None,
         "depth": info.get("depth", depth),
         "engine": engine_name,
         "provenance": {

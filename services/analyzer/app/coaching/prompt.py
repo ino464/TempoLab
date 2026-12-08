@@ -8,6 +8,7 @@ import json
 
 import chess
 
+from app.classify import MoveLabel
 from app.coaching.schemas import (
     CoachingInput,
     CoachingNote,
@@ -26,8 +27,9 @@ short sentences, no jargon without a quick explanation.
 Ground rules:
 - Stockfish's analysis below is the truth. Never contradict it, and never
   calculate your own variations.
-- Only mention moves that appear in the played move, the best line or the
-  line after the played move. Do not invent alternatives.
+- Only mention moves that appear in the played move, the best line, the
+  second choice's line or the line after the played move. Do not invent
+  alternatives.
 - In prose, write moves in SAN. Always put a move number before pawn moves,
   for example "12. e4" or "12... e5".
 {uci_rule}
@@ -38,8 +40,9 @@ Ground rules:
 - Master games are real games where a strong player reached this exact
   position and {games_rule}.
   When one helps, cite its ID and mention it as proof, for example
-  "Carlsen chose the same move against Ding in 2020". Use only the names, years and events given. Never invent games or
-  players, and don't describe what happened later in the game.
+  "Carlsen chose the same move against Ding in 2020". Use only the names,
+  years and events given. Never invent games or players, and don't describe
+  what happened later in the game.
 - Only cite passages and games by the IDs given. If none are given,
   citations must be an empty list.
 - Reply with a single JSON object that matches this JSON schema, and nothing
@@ -48,44 +51,66 @@ Ground rules:
 """
 
 
-MISTAKE_TASK = "Be honest about the mistake without being harsh."
+# One preset per move label (see app.classify): what the coach should focus on.
+TASKS: dict[MoveLabel, str] = {
+    "blunder": """\
+This move was a blunder: it threw away a large part of the student's chances.
+Be clear about how serious it is and show exactly how the opponent punishes
+it, using the refutation line. Stay kind: everyone blunders.""",
+    "mistake": """\
+This move was a mistake: it made the position noticeably worse, but it
+wasn't a disaster. Be honest about it without being harsh, and focus on the
+idea the student missed.""",
+    "good": """\
+This move was fine. Explain what it does and why it works, then what the
+plan is from here. If Stockfish preferred a different move, say so briefly
+and kindly; don't invent problems with the move.""",
+    "great": """\
+This move was great: it was the only good move. Stockfish's second choice
+would have been clearly worse. Explain why this move was necessary, and you
+may show briefly what goes wrong with the second choice using its line.""",
+    "brilliant": """\
+This move was brilliant: the student sacrificed material on purpose, and it
+works. Explain what the sacrifice achieves, using Stockfish's line after the
+move, and why the material doesn't matter.""",
+}
 MISTAKE_UCI_RULE = """\
 - In better_move and key_line, use UCI (for example "d8h4"). better_move must
   be Stockfish's best move, and key_line must be the start of the best line."""
 
-EXPLAIN_TASK = """\
-This move was not a mistake. Explain what it does and why it works, then
-what the plan is from here. If Stockfish preferred a different move, say so
-briefly and kindly; don't invent problems with the move."""
 EXPLAIN_UCI_RULE = """\
 - In key_line, use UCI (for example "g1f3"). key_line starts after the played
   move and must be the start of Stockfish's line after the played move."""
 
 
-def build_messages(position: CoachingInput) -> list[dict[str, str]]:
-    """Messages asking for a CoachingNote on a mistake."""
+def build_messages(
+    position: CoachingInput, label: MoveLabel = "mistake"
+) -> list[dict[str, str]]:
+    """Messages asking for a CoachingNote on a blunder or mistake."""
     system = SYSTEM_PROMPT.format(
-        task=MISTAKE_TASK,
+        task=TASKS[label],
         uci_rule=MISTAKE_UCI_RULE,
         games_rule="played Stockfish's best move",
         schema=json.dumps(CoachingNote.model_json_schema(), indent=2),
     )
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": _position_block(position)},
+        {"role": "user", "content": _position_block(position, label)},
     ]
 
 
-def build_explanation_messages(position: CoachingInput) -> list[dict[str, str]]:
-    """Messages asking for a MoveExplanation on a move that wasn't a mistake."""
+def build_explanation_messages(
+    position: CoachingInput, label: MoveLabel = "good"
+) -> list[dict[str, str]]:
+    """Messages asking for a MoveExplanation on a good, great or brilliant move."""
     system = SYSTEM_PROMPT.format(
-        task=EXPLAIN_TASK,
+        task=TASKS[label],
         uci_rule=EXPLAIN_UCI_RULE,
         games_rule="played the same move as the student",
         schema=json.dumps(MoveExplanation.model_json_schema(), indent=2),
     )
     user = _position_block(
-        position, after_label="Stockfish's line after the played move"
+        position, label, after_label="Stockfish's line after the played move"
     )
     return [
         {"role": "system", "content": system},
@@ -95,6 +120,7 @@ def build_explanation_messages(position: CoachingInput) -> list[dict[str, str]]:
 
 def _position_block(
     position: CoachingInput,
+    label: MoveLabel,
     after_label: str = "Refutation after the played move",
 ) -> str:
     board = chess.Board(position.fen_before)
@@ -111,6 +137,7 @@ def _position_block(
         "",
         "## What happened",
         f"Move played: {_san_line(board, [position.move_played])} ({position.move_played})",
+        f"Label: {label}",
         f"Eval before: {format_evaluation(position.evaluation_before)}",
         f"Eval after: {format_evaluation(position.evaluation_after)}",
     ]
@@ -124,6 +151,7 @@ def _position_block(
         f"Best move: {best_san} ({position.best_move or 'none'})",
         f"Best line: {_san_line(board, position.principal_variation)}",
         f"UCI: {' '.join(position.principal_variation) or 'none'}",
+        *_second_choice(board, position),
         f"{after_label}: {_san_line(after, position.refutation_line)}",
         "",
         "## Reference passages",
@@ -133,6 +161,20 @@ def _position_block(
         _games_block(board, position.games),
     ]
     return "\n".join(lines)
+
+
+def _second_choice(board: chess.Board, position: CoachingInput) -> list[str]:
+    if not position.second_best_move:
+        return []
+    evaluation = (
+        f" ({format_evaluation(position.second_evaluation)})"
+        if position.second_evaluation
+        else ""
+    )
+    return [
+        f"Second choice: {_san_line(board, [position.second_best_move])}{evaluation}",
+        f"Second choice's line: {_san_line(board, position.second_line)}",
+    ]
 
 
 def format_evaluation(evaluation: EngineEvaluation) -> str:

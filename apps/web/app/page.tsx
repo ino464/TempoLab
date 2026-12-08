@@ -6,12 +6,22 @@ import {
   fetchCoaching,
   shownIds,
   loadRecentPassages,
+  moverRating,
+  playerRatings,
   rememberPassages,
   saveRecentPassages,
   type CoachingState,
 } from "./coaching";
 import { CoachingPanel } from "./coaching-panel";
 import { formatEvaluation } from "./evaluation";
+import {
+  firstMoveToReview,
+  LABEL_STYLES,
+  labelCounts,
+  labelOf,
+  MOVE_LABELS,
+  type MoveLabel,
+} from "./move-labels";
 import {
   parseSavedAnalysis,
   type AnalysisResponse,
@@ -57,6 +67,24 @@ function SearchDetails({
         </time>
       </p>
     </div>
+  );
+}
+
+function MoveBadge({ label }: { label: MoveLabel }) {
+  const style = LABEL_STYLES[label];
+  return (
+    <>
+      {style.symbol && (
+        <span
+          aria-hidden="true"
+          title={style.name}
+          className={`ml-0.5 inline-block font-bold ${style.className}`}
+        >
+          {style.symbol}
+        </span>
+      )}
+      <span className="sr-only"> ({style.name})</span>
+    </>
   );
 }
 
@@ -114,7 +142,8 @@ export default function Home() {
     let next: CoachingState;
     try {
       const recent = loadRecentPassages(window.localStorage);
-      const result = await fetchCoaching(position, fetch, recent);
+      const rating = moverRating(playerRatings(pgn), position.ply);
+      const result = await fetchCoaching(position, fetch, recent, rating);
       saveRecentPassages(
         window.localStorage,
         rememberPassages(recent, shownIds(result)),
@@ -136,9 +165,7 @@ export default function Home() {
     setGameMoves(result.analysis);
     setPositions(result.critical_positions);
     setCoaching({});
-    setSelectedPly(
-      result.critical_positions[0]?.ply ?? result.analysis[0]?.ply ?? null,
-    );
+    setSelectedPly(firstMoveToReview(result.analysis));
     setReplayIndex(0);
   }
 
@@ -230,8 +257,6 @@ export default function Home() {
   const selectedPosition = gameMoves?.find(
     (position) => position.ply === selectedPly,
   );
-  const selectedIsCritical =
-    positions?.some((position) => position.ply === selectedPly) ?? false;
   const replay = useMemo(
     () =>
       selectedPosition
@@ -309,6 +334,24 @@ export default function Home() {
           <h2 id="game-moves" className="text-xl font-semibold">
             Game moves
           </h2>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
+            {(["white", "black"] as const).map((player) => {
+              const counts = labelCounts(gameMoves, player);
+              return (
+                <div key={player} className="contents">
+                  <dt className="font-semibold capitalize">{player}</dt>
+                  <dd>
+                    {MOVE_LABELS.filter((label) => counts[label] > 0)
+                      .map(
+                        (label) =>
+                          `${counts[label]} ${LABEL_STYLES[label].name.toLowerCase()}`,
+                      )
+                      .join(", ")}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
           <ol className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
             {gameMoves.map((position) => (
               <li key={position.ply}>
@@ -322,45 +365,11 @@ export default function Home() {
                   className="underline focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   {formatGameMove(position.fen_before, position.move)}
+                  <MoveBadge label={labelOf(position)} />
                 </button>
               </li>
             ))}
           </ol>
-        </section>
-      )}
-
-      {positions !== null && (
-        <section aria-labelledby="critical-positions">
-          <h2 id="critical-positions" className="text-xl font-semibold">
-            Critical positions
-          </h2>
-          {positions.length === 0 ? (
-            <p className="mt-2">No critical positions found.</p>
-          ) : (
-            <ol className="mt-2 list-inside list-decimal space-y-4">
-              {positions.map((position) => (
-                <li key={position.ply}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPly(position.ply);
-                      setReplayIndex(0);
-                    }}
-                    aria-pressed={selectedPly === position.ply}
-                    className="underline focus-visible:outline-2 focus-visible:outline-offset-2"
-                  >
-                    Move: {position.move} (ply {position.ply})
-                  </button>
-                  <p>Best move before: {position.best_move_before ?? "None"}</p>
-                  <p>
-                    {position.centipawn === null
-                      ? "Evaluation change: mate score involved"
-                      : `Evaluation change: ${position.centipawn > 0 ? "+" : ""}${position.centipawn} centipawns`}
-                  </p>
-                </li>
-              ))}
-            </ol>
-          )}
         </section>
       )}
 
@@ -372,7 +381,12 @@ export default function Home() {
               {formatGameMove(
                 selectedPosition.fen_before,
                 selectedPosition.move,
-              )}
+              )}{" "}
+              <span
+                className={`font-semibold ${LABEL_STYLES[labelOf(selectedPosition)].className}`}
+              >
+                {LABEL_STYLES[labelOf(selectedPosition)].name}
+              </span>
             </p>
             <p>
               Before:{" "}
@@ -400,7 +414,7 @@ export default function Home() {
             <CoachingPanel
               state={coaching[selectedPosition.ply]}
               onRequest={() => requestCoaching(selectedPosition)}
-              critical={selectedIsCritical}
+              label={labelOf(selectedPosition)}
             />
           </div>
           <details>

@@ -8,12 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.analysis import analyze, mistakes
+from app.classify import MoveLabel, classify
 from app.coaching.coach import (
+    NOTE_KINDS,
     NoteKind,
-    coach_position,
+    coach_for_label,
     coaching_input_from_analysis,
-    explain_position,
-    note_kind,
 )
 from app.coaching.deepseek import CompleteJSON, DeepSeekClient, DeepSeekError
 from app.coaching.master_games import examples_for
@@ -50,10 +50,12 @@ class CoachingRequest(MoveAnalysis):
 class CoachingResponse(BaseModel):
     """A verified note, or no note plus the problems that blocked it.
 
-    kind says which note was asked for: a mistake note (in `note`) or an
-    explanation of a move that wasn't a mistake (in `explanation`).
+    label is the move's label (blunder ... brilliant). kind says which note
+    that label gets: a mistake note (in `note`) for blunders and mistakes, or
+    an explanation (in `explanation`) for good, great and brilliant moves.
     """
 
+    label: MoveLabel
     kind: NoteKind
     note: CoachingNote | None = None
     explanation: MoveExplanation | None = None
@@ -117,8 +119,10 @@ def coach_move(
 ):
     """Coach one move from a previous /api/v1/analyze response.
 
-    Mistakes get a note on what went wrong. Any other move gets an explanation
-    of what it does, backed by masters who played the same move.
+    The move is labelled from the engine's numbers, and each label has its own
+    coaching preset. Blunders and mistakes get a note on what went wrong plus
+    practice puzzles; good, great and brilliant moves get an explanation,
+    backed by masters who played the same move.
     """
     try:
         board = chess.Board(move.fen_before)
@@ -128,7 +132,8 @@ def coach_move(
     if not legal:
         raise HTTPException(status_code=400, detail="Move is not legal in fen_before")
 
-    kind = note_kind(move.model_dump())
+    label = classify(move.model_dump())
+    kind = NOTE_KINDS[label]
     position = coaching_input_from_analysis(move.model_dump())
     try:
         passages = retrieve(position, recent_ids=move.recent_passage_ids)
@@ -155,15 +160,15 @@ def coach_move(
             )
         except Exception:  # Coaching still works without puzzles.
             logger.exception("Puzzle lookup failed")
-    ask = coach_position if kind == "mistake" else explain_position
     try:
-        result = ask(position, complete_json)
+        result = coach_for_label(position, label, complete_json)
     except DeepSeekError as error:
         raise HTTPException(
             status_code=502, detail="Coaching provider failed"
         ) from error
     cited = set(result.note.citations) if result.note else set()
     return {
+        "label": label,
         "kind": kind,
         "note": result.note if kind == "mistake" else None,
         "explanation": result.note if kind == "explanation" else None,

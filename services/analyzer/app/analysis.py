@@ -1,5 +1,6 @@
 import chess
 
+from app.classify import classify
 from app.engine import analyze_position
 from app.pgn import parse_pgn
 
@@ -39,7 +40,13 @@ def analyze(pgn_text):
             "principal_variation_after": after_analysis["principal_variation"],
             "evaluation_after": after_analysis["evaluation"],
             "provenance_after": after_analysis["provenance"],
+            "second_best_move_before": before_analysis.get("second_best_move"),
+            "second_principal_variation_before": before_analysis.get(
+                "second_principal_variation", []
+            ),
+            "second_evaluation_before": before_analysis.get("second_evaluation"),
         }
+        evaluation["classification"] = classify(evaluation)
         evaluations.append(evaluation)
     return evaluations
 

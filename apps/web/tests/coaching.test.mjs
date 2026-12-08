@@ -7,8 +7,10 @@ import {
   formatPuzzleTheme,
   formatTheme,
   loadRecentPassages,
+  moverRating,
   numberedMoves,
   parseCoachingResponse,
+  playerRatings,
   rememberPassages,
   shownIds,
   saveRecentPassages,
@@ -256,4 +258,19 @@ test("older replies without a kind are mistakes", () => {
   const result = parseCoachingResponse({ note, issues: [], attempts: 1 });
   assert.equal(result.kind, "mistake");
   assert.equal(result.explanation, null);
+});
+
+test("reads player ratings from PGN headers", () => {
+  const pgn = '[White "A"]\n[WhiteElo "1834"]\n[BlackElo "?"]\n\n1. e4 *';
+  const ratings = playerRatings(pgn);
+  assert.deepEqual(ratings, { white: 1834, black: null });
+  assert.equal(moverRating(ratings, 1), 1834);
+  assert.equal(moverRating(ratings, 2), null);
+  assert.deepEqual(playerRatings("1. e4 e5 *"), { white: null, black: null });
+});
+
+test("sends the mover's rating for puzzle difficulty", () => {
+  const body = coachingRequest(position, [], 1834);
+  assert.equal(body.player_rating, 1834);
+  assert.equal(coachingRequest(position).player_rating, null);
 });

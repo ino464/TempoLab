@@ -7,6 +7,7 @@ import {
   type CitedGame,
   type CoachingState,
 } from "./coaching";
+import { LABEL_STYLES, type MoveLabel } from "./move-labels";
 
 function MasterGame({ game }: { game: CitedGame }) {
   return (
@@ -36,14 +37,13 @@ function MasterGame({ game }: { game: CitedGame }) {
 export function CoachingPanel({
   state,
   onRequest,
-  critical = true,
+  label,
 }: {
   state: CoachingState | undefined;
   onRequest: () => void;
-  /** Critical positions ask for coaching; other moves ask for an explanation. */
-  critical?: boolean;
+  label: MoveLabel;
 }) {
-  const action = critical ? "Get coaching" : "Explain this move";
+  const action = `Coach me on this ${LABEL_STYLES[label].name.toLowerCase()} move`;
   if (!state || state.status === "error") {
     return (
       <div className="flex flex-col gap-2">

@@ -1,3 +1,4 @@
+import { isMoveLabel, type MoveLabel } from "./move-labels.ts";
 import type { CriticalPosition } from "./saved-analysis";
 
 export const COACH_URL = "http://127.0.0.1:8000/api/v1/coach";
@@ -64,6 +65,8 @@ export const MASTER_GAMES_CREDIT =
  * When verification fails both are null and `issues` says why.
  */
 export type CoachingResponse = {
+  /** The move's label, as the coach saw it. Older backends don't send one. */
+  label?: MoveLabel;
   kind: "mistake" | "explanation";
   note: CoachingNote | null;
   explanation: MoveExplanation | null;
@@ -83,13 +86,31 @@ export type CoachingState =
 export function coachingRequest(
   position: CriticalPosition,
   recentPassageIds: string[] = [],
+  playerRating: number | null = null,
 ) {
   return {
     ...position,
     best_move_after: position.best_move_after ?? null,
     principal_variation_after: position.principal_variation_after ?? [],
     recent_passage_ids: recentPassageIds,
+    player_rating: playerRating,
   };
+}
+
+export type PlayerRatings = { white: number | null; black: number | null };
+
+/** WhiteElo / BlackElo from the PGN headers; missing or "?" means unknown. */
+export function playerRatings(pgn: string): PlayerRatings {
+  const rating = (tag: string) => {
+    const match = new RegExp(`\\[${tag}\\s+"(\\d{3,4})"\\]`).exec(pgn);
+    return match ? Number(match[1]) : null;
+  };
+  return { white: rating("WhiteElo"), black: rating("BlackElo") };
+}
+
+/** The rating of whoever played this move (odd plies are White's). */
+export function moverRating(ratings: PlayerRatings, ply: number) {
+  return ply % 2 === 1 ? ratings.white : ratings.black;
 }
 
 export const RECENT_PASSAGES_KEY = "tempolab.recentPassages";
@@ -200,6 +221,7 @@ function isPuzzle(value: unknown): value is PracticePuzzle {
 export function parseCoachingResponse(value: unknown): CoachingResponse {
   if (
     !isObject(value) ||
+    !(value.label === undefined || isMoveLabel(value.label)) ||
     !(
       value.kind === undefined ||
       value.kind === "mistake" ||
@@ -259,13 +281,16 @@ export async function fetchCoaching(
   position: CriticalPosition,
   fetchImpl: typeof fetch = fetch,
   recentPassageIds: string[] = [],
+  playerRating: number | null = null,
 ): Promise<CoachingResponse> {
   let response: Response;
   try {
     response = await fetchImpl(COACH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(coachingRequest(position, recentPassageIds)),
+      body: JSON.stringify(
+        coachingRequest(position, recentPassageIds, playerRating),
+      ),
     });
   } catch {
     throw new Error(

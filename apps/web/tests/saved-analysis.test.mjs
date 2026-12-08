@@ -55,3 +55,12 @@ test("rejects critical moves missing from the full analysis", () => {
     /inconsistent/,
   );
 });
+
+test("keeps move labels and rejects unknown ones", () => {
+  const saved = sample();
+  saved.result.analysis[0].classification = "great";
+  const parsed = parseSavedAnalysis(JSON.stringify(saved));
+  assert.equal(parsed.result.analysis[0].classification, "great");
+  saved.result.analysis[0].classification = "inaccuracy";
+  assert.throws(() => parseSavedAnalysis(JSON.stringify(saved)), /supported/);
+});
