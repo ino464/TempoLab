@@ -121,20 +121,24 @@ function MoveArrows({ arrows }: { arrows: BoardMarks["arrows"] }) {
           <path d="M0,0 L3,1.5 L0,3 z" fill="#facc15" />
         </marker>
       </defs>
-      {arrows.map(({ from, to }) => {
-        const [x1, y1] = squareCentre(from);
-        const [x2, y2] = squareCentre(to);
+      {arrows.map(({ from, to, via }) => {
+        const points = [from, ...(via ? [via] : []), to].map(squareCentre);
         // Stop short so the arrowhead's tip lands on the square's centre.
+        const [x1, y1] = points[points.length - 2];
+        const [x2, y2] = points[points.length - 1];
         const length = Math.hypot(x2 - x1, y2 - y1);
         const end = (length - 0.3) / length;
+        points[points.length - 1] = [
+          x1 + (x2 - x1) * end,
+          y1 + (y2 - y1) * end,
+        ];
         return (
-          <line
+          <polyline
             key={`${from}${to}`}
-            x1={x1}
-            y1={y1}
-            x2={x1 + (x2 - x1) * end}
-            y2={y1 + (y2 - y1) * end}
+            points={points.map((point) => point.join(",")).join(" ")}
+            fill="none"
             stroke="#facc15"
+            strokeLinejoin="round"
             strokeWidth="0.2"
             strokeLinecap="round"
             opacity="0.9"

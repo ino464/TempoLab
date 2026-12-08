@@ -1,6 +1,7 @@
 import { Chess, type Square } from "chess.js";
 
-export type Arrow = { from: string; to: string };
+/** `via` is the corner of a knight's L, so its arrow bends like the move. */
+export type Arrow = { from: string; to: string; via?: string };
 
 export type BoardMarks = {
   /** Yellow arrows: the move, plus the rook's move when castling. */
@@ -24,7 +25,11 @@ export function moveMarks(fen: string, uci: string): BoardMarks {
     return NO_MARKS;
   }
 
-  const arrows: Arrow[] = [{ from: move.from, to: move.to }];
+  const arrows: Arrow[] = [
+    move.piece === "n"
+      ? { from: move.from, to: move.to, via: knightCorner(move.from, move.to) }
+      : { from: move.from, to: move.to },
+  ];
   const rank = move.from[1];
   if (move.isKingsideCastle())
     arrows.push({ from: `h${rank}`, to: `f${rank}` });
@@ -36,6 +41,12 @@ export function moveMarks(fen: string, uci: string): BoardMarks {
   else if (move.captured) captured = move.to;
 
   return { arrows, captured };
+}
+
+/** Where a knight's L turns: two squares along the long side, then one. */
+function knightCorner(from: string, to: string): string {
+  const fileDistance = Math.abs(from.charCodeAt(0) - to.charCodeAt(0));
+  return fileDistance === 2 ? `${to[0]}${from[1]}` : `${from[0]}${to[1]}`;
 }
 
 /** The square of the king that is in check in `fen`, if any. */

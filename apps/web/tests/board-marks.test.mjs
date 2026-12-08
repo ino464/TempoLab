@@ -34,6 +34,16 @@ test("castling draws arrows for the king and the rook", () => {
   ]);
 });
 
+test("knight arrows bend in an L, long side first", () => {
+  assert.deepEqual(moveMarks(START, "g1f3").arrows, [
+    { from: "g1", to: "f3", via: "g3" },
+  ]);
+  const fen = "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 1";
+  assert.deepEqual(moveMarks(fen, "f3h4").arrows, [
+    { from: "f3", to: "h4", via: "h3" },
+  ]);
+});
+
 test("illegal moves get no marks", () => {
   assert.deepEqual(moveMarks(START, "e2e5"), { arrows: [], captured: null });
 });
