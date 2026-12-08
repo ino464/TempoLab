@@ -1,4 +1,5 @@
 import type { EngineEvaluation } from "./evaluation";
+import { isMoveLabel, type MoveLabel } from "./move-labels.ts";
 
 export type EngineProvenance = {
   engine_name: string;
@@ -22,6 +23,11 @@ export type CriticalPosition = {
   provenance_after: EngineProvenance;
   best_move_after?: string | null;
   principal_variation_after?: string[];
+  second_best_move_before?: string | null;
+  second_principal_variation_before?: string[];
+  second_evaluation_before?: EngineEvaluation | null;
+  /** Missing in files saved before move labels existed. */
+  classification?: MoveLabel;
 };
 
 export type AnalysisResponse = {
@@ -85,7 +91,8 @@ function isPosition(value: unknown): value is CriticalPosition {
     isEvaluation(value.evaluation_before) &&
     isEvaluation(value.evaluation_after) &&
     isProvenance(value.provenance_before) &&
-    isProvenance(value.provenance_after)
+    isProvenance(value.provenance_after) &&
+    (value.classification === undefined || isMoveLabel(value.classification))
   );
 }
 

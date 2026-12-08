@@ -1,3 +1,4 @@
+import { isMoveLabel, type MoveLabel } from "./move-labels.ts";
 import type { CriticalPosition } from "./saved-analysis";
 
 export const COACH_URL = "http://127.0.0.1:8000/api/v1/coach";
@@ -64,6 +65,8 @@ export const MASTER_GAMES_CREDIT =
  * When verification fails both are null and `issues` says why.
  */
 export type CoachingResponse = {
+  /** The move's label, as the coach saw it. Older backends don't send one. */
+  label?: MoveLabel;
   kind: "mistake" | "explanation";
   note: CoachingNote | null;
   explanation: MoveExplanation | null;
@@ -200,6 +203,7 @@ function isPuzzle(value: unknown): value is PracticePuzzle {
 export function parseCoachingResponse(value: unknown): CoachingResponse {
   if (
     !isObject(value) ||
+    !(value.label === undefined || isMoveLabel(value.label)) ||
     !(
       value.kind === undefined ||
       value.kind === "mistake" ||
