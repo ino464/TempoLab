@@ -1,0 +1,11 @@
+.venv
+**/__pycache__
+.ruff_cache
+.pytest_cache
+.env
+.env.*
+
+# Only the built indexes go in the image, not the raw downloads (1 GB+).
+data/raw/*
+!data/raw/master_games.sqlite
+!data/raw/puzzles.sqlite

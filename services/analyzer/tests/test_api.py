@@ -1,9 +1,25 @@
+import json
 import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import allowed_origins, app
+
+
+def score(cp):
+    return {
+        "evaluation": {"centipawns": cp, "mate": None},
+        "best_move": None,
+        "principal_variation": [],
+        "provenance": {
+            "engine_name": "Stockfish 19",
+            "requested_depth": 14,
+            "reported_depth": 12,
+            "search_duration_ms": 25.5,
+            "search_started_at": "2026-11-24T00:00:00+00:00",
+        },
+    }
 
 
 class AnalysisAPITests(unittest.TestCase):
@@ -88,6 +104,54 @@ class AnalysisAPITests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 400)
+
+    def stream(self, pgn):
+        response = self.client.post("/api/v1/analyze/stream", json={"pgn": pgn})
+        self.assertEqual(response.headers["content-type"], "application/x-ndjson")
+        return [json.loads(line) for line in response.text.splitlines()]
+
+    def test_stream_sends_each_move_then_the_critical_positions(self):
+        scores = [score(20), score(-30), score(-30), score(-40)]
+        with patch("app.analysis.analyze_position", side_effect=scores):
+            events = self.stream("1. f3 e5 *")
+        self.assertEqual(
+            [event["type"] for event in events], ["start", "move", "move", "done"]
+        )
+        self.assertEqual(events[0]["total"], 2)
+        self.assertEqual(events[1]["move"]["move"], "f2f3")
+        self.assertEqual(events[2]["move"]["move"], "e7e5")
+        self.assertEqual(events[3]["critical_positions"][0]["centipawn"], -50)
+
+    def test_stream_rejects_invalid_games_before_streaming(self):
+        with patch("app.analysis.analyze_position") as engine:
+            response = self.client.post(
+                "/api/v1/analyze/stream", json={"pgn": "1. e4 e5 2. Bh6 *"}
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"detail": "PGN contains parsing error"})
+        engine.assert_not_called()
+
+    def test_stream_ends_with_an_error_line_if_the_engine_fails(self):
+        scores = [score(20), score(-30), RuntimeError("engine crashed")]
+        with (
+            patch("app.analysis.analyze_position", side_effect=scores),
+            self.assertLogs("app.main", level="ERROR"),
+        ):
+            events = self.stream("1. f3 e5 *")
+        self.assertEqual(
+            [event["type"] for event in events], ["start", "move", "error"]
+        )
+        self.assertNotIn("crashed", events[-1]["detail"])
+
+    def test_allowed_origins_default_to_the_local_frontend(self):
+        self.assertEqual(allowed_origins(None), ["http://localhost:3000"])
+        self.assertEqual(allowed_origins(" , "), ["http://localhost:3000"])
+
+    def test_allowed_origins_come_from_a_comma_separated_list(self):
+        self.assertEqual(
+            allowed_origins("https://tempolab.example.com/, https://x.vercel.app"),
+            ["https://tempolab.example.com", "https://x.vercel.app"],
+        )
 
     def test_openapi_documents_the_nested_response(self):
         schema = self.client.get("/openapi.json").json()

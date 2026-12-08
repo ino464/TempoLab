@@ -1,7 +1,8 @@
+import { API_BASE_URL } from "./config.ts";
 import { isMoveLabel, type MoveLabel } from "./move-labels.ts";
 import type { CriticalPosition } from "./saved-analysis";
 
-export const COACH_URL = "http://127.0.0.1:8000/api/v1/coach";
+export const COACH_URL = `${API_BASE_URL}/api/v1/coach`;
 
 export type CoachingNote = {
   headline: string;

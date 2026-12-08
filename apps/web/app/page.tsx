@@ -3,6 +3,11 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 
 import {
+  ANALYZE_STREAM_URL,
+  readAnalysisStream,
+  type AnalysisProgress,
+} from "./analysis-stream";
+import {
   fetchCoaching,
   shownIds,
   loadRecentPassages,
@@ -132,6 +137,7 @@ export default function Home() {
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
   const [replayIndex, setReplayIndex] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState<AnalysisProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState(false);
   const [coaching, setCoaching] = useState<Record<number, CoachingState>>({});
@@ -210,6 +216,7 @@ export default function Home() {
 
   async function handleAnalyze() {
     setLoading(true);
+    setProgress(null);
     setError(null);
     setPositions(null);
     setGameMoves(null);
@@ -218,7 +225,7 @@ export default function Home() {
     setImported(false);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/v1/analyze", {
+      const response = await fetch(ANALYZE_STREAM_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -239,8 +246,10 @@ export default function Home() {
         );
       }
 
-      const result: AnalysisResponse = await response.json();
-      showResult(result);
+      if (!response.body) {
+        throw new Error("The analysis service sent no data.");
+      }
+      showResult(await readAnalysisStream(response.body, setProgress));
     } catch (error) {
       setError(
         error instanceof TypeError
@@ -326,7 +335,22 @@ export default function Home() {
         </p>
       )}
 
-      {loading && <p role="status">Analyzing your game with Stockfish...</p>}
+      {loading && (
+        <div role="status" className="flex flex-col gap-1">
+          <p>
+            {progress && progress.total > 0
+              ? `Analyzing move ${Math.min(progress.done + 1, progress.total)} of ${progress.total} with Stockfish...`
+              : "Analyzing your game with Stockfish..."}
+          </p>
+          {progress && progress.total > 0 && (
+            <progress
+              className="w-full"
+              max={progress.total}
+              value={progress.done}
+            />
+          )}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
 
       {gameMoves !== null && (
