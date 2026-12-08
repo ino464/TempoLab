@@ -1,15 +1,17 @@
+import logging
 from functools import lru_cache
 from typing import Annotated
 
 import chess
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.analysis import analyze, mistakes
 from app.coaching.coach import coach_position, coaching_input_from_analysis
 from app.coaching.deepseek import CompleteJSON, DeepSeekClient, DeepSeekError
-from app.coaching.schemas import CoachingNote
+from app.coaching.retriever import retrieve
+from app.coaching.schemas import CoachingNote, Passage
 from app.pgn import PGNError
 from app.schemas import AnalysisResponse, MoveAnalysis
 
@@ -23,13 +25,24 @@ class CoachingIssue(BaseModel):
     detail: str
 
 
+class CoachingRequest(MoveAnalysis):
+    """A critical position from /api/v1/analyze, plus what the player has seen."""
+
+    recent_passage_ids: list[str] = Field(default_factory=list)
+
+
 class CoachingResponse(BaseModel):
     """A verified note, or no note plus the problems that blocked it."""
 
     note: CoachingNote | None
     issues: list[CoachingIssue]
     attempts: int
+    passages: list[Passage] = Field(
+        default_factory=list, description="The passages the note cites."
+    )
 
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="TempoLab Analyzer")
 app.add_middleware(
@@ -71,7 +84,7 @@ def get_complete_json() -> CompleteJSON:
 
 @app.post("/api/v1/coach", response_model=CoachingResponse)
 def coach_move(
-    move: MoveAnalysis,
+    move: CoachingRequest,
     complete_json: Annotated[CompleteJSON, Depends(get_complete_json)],
 ):
     """Coach one critical position from a previous /api/v1/analyze response."""
@@ -85,13 +98,21 @@ def coach_move(
 
     position = coaching_input_from_analysis(move.model_dump())
     try:
+        passages = retrieve(position, recent_ids=move.recent_passage_ids)
+    except Exception:  # Coaching still works without passages.
+        logger.exception("Passage retrieval failed")
+        passages = []
+    position = position.model_copy(update={"passages": passages})
+    try:
         result = coach_position(position, complete_json)
     except DeepSeekError as error:
         raise HTTPException(
             status_code=502, detail="Coaching provider failed"
         ) from error
+    cited = set(result.note.citations) if result.note else set()
     return {
         "note": result.note,
         "issues": [vars(issue) for issue in result.issues],
         "attempts": result.attempts,
+        "passages": [passage for passage in passages if passage.id in cited],
     }

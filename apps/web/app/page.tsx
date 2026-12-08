@@ -2,7 +2,13 @@
 
 import { useMemo, useState, type ChangeEvent } from "react";
 
-import { fetchCoaching, type CoachingState } from "./coaching";
+import {
+  fetchCoaching,
+  loadRecentPassages,
+  rememberPassages,
+  saveRecentPassages,
+  type CoachingState,
+} from "./coaching";
 import { CoachingPanel } from "./coaching-panel";
 import { formatEvaluation } from "./evaluation";
 import {
@@ -106,7 +112,13 @@ export default function Home() {
     setCoaching((current) => ({ ...current, [ply]: { status: "loading" } }));
     let next: CoachingState;
     try {
-      next = { status: "done", result: await fetchCoaching(position) };
+      const recent = loadRecentPassages(window.localStorage);
+      const result = await fetchCoaching(position, fetch, recent);
+      saveRecentPassages(
+        window.localStorage,
+        rememberPassages(recent, result.note?.citations ?? []),
+      );
+      next = { status: "done", result };
     } catch (error) {
       next = {
         status: "error",

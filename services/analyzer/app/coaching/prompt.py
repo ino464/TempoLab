@@ -26,8 +26,12 @@ Ground rules:
   for example "12. e4" or "12... e5".
 - In better_move and key_line, use UCI (for example "d8h4"). better_move must
   be Stockfish's best move, and key_line must be the start of the best line.
-- Only cite passages by the IDs given, for example "P1". If no passages are
-  given, citations must be an empty list.
+- Reference passages are teaching texts, some from old books. When one
+  supports your explanation, put its ID in citations and explain its idea in
+  your own modern words. Never copy moves or old notation from a passage.
+  Skip passages that don't fit this position; citing none is fine.
+- Only cite passages by the IDs given. If no passages are given, citations
+  must be an empty list.
 - Reply with a single JSON object that matches this JSON schema, and nothing
   else:
 {schema}
@@ -56,7 +60,7 @@ def _position_block(position: CoachingInput) -> str:
         f"Side to move: {mover}",
         "",
         "## What happened",
-        f"Move played: {board.variation_san([played])} ({position.move_played})",
+        f"Move played: {_san_line(board, [position.move_played])} ({position.move_played})",
         f"Eval before: {format_evaluation(position.evaluation_before)}",
         f"Eval after: {format_evaluation(position.evaluation_after)}",
     ]
@@ -99,8 +103,7 @@ def _san_line(board: chess.Board, line: list[str] | None) -> str:
     if not line:
         return "none"
     board = board.copy()
-    start = board.copy()
-    moves = []
+    parts = []
     for uci in line:
         try:
             move = chess.Move.from_uci(uci)
@@ -108,9 +111,16 @@ def _san_line(board: chess.Board, line: list[str] | None) -> str:
             break
         if move not in board.legal_moves:
             break
-        moves.append(move)
+        # Numbered by hand ("2. e4", "2... e5") so the output is the same in
+        # every python-chess version.
+        if board.turn == chess.WHITE:
+            parts.append(f"{board.fullmove_number}. {board.san(move)}")
+        elif not parts:
+            parts.append(f"{board.fullmove_number}... {board.san(move)}")
+        else:
+            parts.append(board.san(move))
         board.push(move)
-    return start.variation_san(moves) if moves else "none"
+    return " ".join(parts) if parts else "none"
 
 
 def _passages_block(passages: list[Passage]) -> str:

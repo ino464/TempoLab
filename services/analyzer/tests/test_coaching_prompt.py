@@ -54,6 +54,20 @@ class PromptTests(unittest.TestCase):
         ]
         self.assertIn("Best line: 2... Qh4#\n", user)
 
+    def test_longer_line_numbers_each_white_move(self):
+        user = build_messages(position(principal_variation=["d8h4"]))[1]["content"]
+        self.assertIn("Refutation after the played move: 3. Bg2 Nf6", user)
+        start = position(
+            fen_before="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            move_played="e2e4",
+            best_move="e2e4",
+            principal_variation=["e2e4", "e7e5", "g1f3", "b8c6"],
+            refutation_line=[],
+        )
+        self.assertIn(
+            "Best line: 1. e4 e5 2. Nf3 Nc6", build_messages(start)[1]["content"]
+        )
+
     def test_format_evaluation(self):
         self.assertEqual(
             format_evaluation(EngineEvaluation(centipawns=12, mate=None)),

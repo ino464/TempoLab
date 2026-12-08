@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import tempfile
@@ -127,6 +128,7 @@ class FetchWikibooksTests(unittest.TestCase):
         with (
             mock.patch("urllib.request.urlopen", side_effect=[limited, ok]),
             mock.patch("time.sleep") as sleep,
+            contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(fetch_wikibooks.api_get({}), {"ok": True})
         sleep.assert_called_once_with(3)
@@ -142,7 +144,8 @@ class FetchWikibooksTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "Chess.html").write_text("saved", encoding="utf-8")
-            fetch_wikibooks.main(fake, Path(tmp), delay_s=0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                fetch_wikibooks.main(fake, Path(tmp), delay_s=0)
             self.assertEqual(calls, ["query", "parse"])  # only Chess/Rules fetched
 
     def test_slug(self):

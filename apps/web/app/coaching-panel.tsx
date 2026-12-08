@@ -48,6 +48,21 @@ export function CoachingPanel({
         <h4 className="font-semibold">A better idea</h4>
         <p>{note.better_idea}</p>
       </div>
+      {state.result.passages.length > 0 && (
+        <div>
+          <h4 className="font-semibold">Sources</h4>
+          <ul className="mt-1 space-y-2 text-sm">
+            {state.result.passages.map((passage) => (
+              <li key={passage.id}>
+                <blockquote className="border-l-2 pl-3 italic">
+                  {passage.text}
+                </blockquote>
+                {passage.source && <p className="pl-3">— {passage.source}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {note.themes.length > 0 && (
         <p className="text-sm">
           Themes: {note.themes.map(formatTheme).join(", ")}

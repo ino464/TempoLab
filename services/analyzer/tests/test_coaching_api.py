@@ -1,3 +1,4 @@
+import re
 import unittest
 import unittest.mock
 
@@ -55,6 +56,41 @@ class CoachingAPITests(unittest.TestCase):
         body = response.json()
         self.assertEqual(body["note"]["better_move"], "d8h4")
         self.assertEqual((body["issues"], body["attempts"]), ([], 1))
+
+    def test_cites_a_retrieved_passage(self):
+        seen = {}
+
+        def cite_first_passage(messages):
+            prompt = messages[-1]["content"]
+            seen["prompt"] = prompt
+            first_id = re.search(r"^\[([\w-]+)\]", prompt, re.MULTILINE).group(1)
+            return {**NOTE, "citations": [first_id]}
+
+        self.use(cite_first_passage)
+        body = self.client.post("/api/v1/coach", json=MOVE).json()
+        self.assertIsNotNone(body["note"])
+        cited = body["note"]["citations"][0]
+        self.assertEqual([p["id"] for p in body["passages"]], [cited])
+        self.assertTrue(body["passages"][0]["text"])
+        self.assertNotIn("## Reference passages\n(none)", seen["prompt"])
+
+    def test_recently_seen_ids_reach_the_retriever(self):
+        self.use(lambda messages: NOTE)
+        with unittest.mock.patch("app.main.retrieve", return_value=[]) as retrieve:
+            self.client.post(
+                "/api/v1/coach", json={**MOVE, "recent_passage_ids": ["P1", "P2"]}
+            )
+        self.assertEqual(retrieve.call_args.kwargs["recent_ids"], ["P1", "P2"])
+
+    def test_retrieval_failure_still_coaches(self):
+        self.use(lambda messages: NOTE)
+        with (
+            unittest.mock.patch("app.main.retrieve", side_effect=OSError("disk")),
+            self.assertLogs("app.main", level="ERROR"),
+        ):
+            response = self.client.post("/api/v1/coach", json=MOVE)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["passages"], [])
 
     def test_withheld_note_reports_issues(self):
         self.use(lambda messages: {**NOTE, "better_move": "g8f6"})

@@ -5,7 +5,10 @@ import {
   coachingRequest,
   fetchCoaching,
   formatTheme,
+  loadRecentPassages,
   parseCoachingResponse,
+  rememberPassages,
+  saveRecentPassages,
 } from "../app/coaching.ts";
 
 const provenance = {
@@ -50,12 +53,13 @@ test("fills in the after-move line missing from older saved files", () => {
 });
 
 test("accepts a verified note or a withheld one", () => {
-  const ok = { note, issues: [], attempts: 1 };
+  const ok = { note, issues: [], attempts: 1, passages: [] };
   assert.deepEqual(parseCoachingResponse(ok), ok);
   const withheld = {
     note: null,
     issues: [{ code: "unverified_move_in_text", detail: "x" }],
     attempts: 2,
+    passages: [],
   };
   assert.deepEqual(parseCoachingResponse(withheld), withheld);
 });
@@ -74,14 +78,60 @@ test("posts the position and parses the reply", async () => {
   let sent;
   const fakeFetch = async (url, init) => {
     sent = { url, body: JSON.parse(init.body) };
-    return Response.json({ note, issues: [], attempts: 1 });
+    return Response.json({ note, issues: [], attempts: 1, passages: [] });
   };
-  const result = await fetchCoaching(position, fakeFetch);
+  const result = await fetchCoaching(position, fakeFetch, ["P1"]);
   assert.equal(result.note.better_move, "d8h4");
   assert.match(sent.url, /\/api\/v1\/coach$/);
   assert.equal(sent.body.move, "b8c6");
+  assert.deepEqual(sent.body.recent_passage_ids, ["P1"]);
 });
 
 test("formats theme names", () => {
   assert.equal(formatTheme("missed_mate"), "Missed mate");
+});
+
+test("parses cited passages and tolerates older replies without them", () => {
+  const passages = [
+    { id: "P1", text: "Checks first.", source: "TempoLab notes" },
+  ];
+  const parsed = parseCoachingResponse({
+    note,
+    issues: [],
+    attempts: 1,
+    passages,
+  });
+  assert.deepEqual(parsed.passages, passages);
+  const older = parseCoachingResponse({ note, issues: [], attempts: 1 });
+  assert.deepEqual(older.passages, []);
+  assert.throws(() =>
+    parseCoachingResponse({
+      note,
+      issues: [],
+      attempts: 1,
+      passages: [{ id: 1 }],
+    }),
+  );
+});
+
+test("remembers recently cited passages, newest last, capped at 30", () => {
+  assert.deepEqual(rememberPassages(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
+  const many = Array.from({ length: 40 }, (_, i) => `p${i}`);
+  const kept = rememberPassages(many, ["new"]);
+  assert.equal(kept.length, 30);
+  assert.equal(kept.at(-1), "new");
+});
+
+test("stores history in localStorage-like storage and survives bad data", () => {
+  const data = new Map();
+  const storage = {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+  };
+  assert.deepEqual(loadRecentPassages(storage), []);
+  saveRecentPassages(storage, ["P1", "P2"]);
+  assert.deepEqual(loadRecentPassages(storage), ["P1", "P2"]);
+  data.set("tempolab.recentPassages", "{not json");
+  assert.deepEqual(loadRecentPassages(storage), []);
+  assert.deepEqual(loadRecentPassages(undefined), []);
 });
