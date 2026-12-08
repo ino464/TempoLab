@@ -5,6 +5,7 @@ import unittest.mock
 from fastapi.testclient import TestClient
 
 from app.coaching.deepseek import DeepSeekError
+from app.coaching.puzzles import Puzzle
 from app.coaching.schemas import GameExample
 from app.main import app, get_complete_json
 
@@ -63,6 +64,9 @@ class CoachingAPITests(unittest.TestCase):
         # Tests must not depend on whether the local games index is built.
         patcher = unittest.mock.patch("app.main.examples_for", return_value=[])
         self.examples_for = patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = unittest.mock.patch("app.main.pick", return_value=[])
+        self.pick = patcher.start()
         self.addCleanup(patcher.stop)
 
     def use(self, complete_json):
@@ -141,6 +145,33 @@ class CoachingAPITests(unittest.TestCase):
         with self.assertLogs("app.main", level="ERROR"):
             response = self.client.post("/api/v1/coach", json=MOVE)
         self.assertIsNotNone(response.json()["note"])
+
+    def test_returns_practice_puzzles_for_the_positions_themes(self):
+        puzzle = Puzzle(
+            id="00abc",
+            fen=FEN,
+            solution=["d8h4"],
+            rating=1450,
+            themes=["mateIn1"],
+            url="https://lichess.org/training/00abc",
+            solver="black",
+        )
+        self.pick.return_value = [puzzle]
+        self.use(lambda messages: NOTE)
+        body = self.client.post(
+            "/api/v1/coach", json={**MOVE, "player_rating": 1400}
+        ).json()
+        self.assertEqual([p["id"] for p in body["puzzles"]], ["00abc"])
+        themes, kwargs = self.pick.call_args.args[0], self.pick.call_args.kwargs
+        self.assertIn("missed_mate", themes)
+        self.assertEqual(kwargs["rating"], 1400)
+
+    def test_puzzle_failure_still_coaches(self):
+        self.pick.side_effect = OSError("locked")
+        self.use(lambda messages: NOTE)
+        with self.assertLogs("app.main", level="ERROR"):
+            body = self.client.post("/api/v1/coach", json=MOVE).json()
+        self.assertEqual((body["puzzles"], body["note"]["better_move"]), ([], "d8h4"))
 
     def test_withheld_note_reports_issues(self):
         self.use(lambda messages: {**NOTE, "better_move": "g8f6"})

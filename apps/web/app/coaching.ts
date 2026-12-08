@@ -32,6 +32,19 @@ export type CitedGame = {
   moves: string[];
 };
 
+/** A Lichess puzzle that trains the same theme as the mistake. */
+export type PracticePuzzle = {
+  id: string;
+  fen: string;
+  solution: string[];
+  rating: number;
+  themes: string[];
+  url: string;
+  solver: "white" | "black";
+};
+
+export const PUZZLES_CREDIT = "Puzzles from the Lichess puzzle database (CC0)";
+
 export const MASTER_GAMES_CREDIT =
   "Master games from Lumbra's Gigabase (CC BY-NC 4.0)";
 
@@ -42,6 +55,7 @@ export type CoachingResponse = {
   attempts: number;
   passages: CitedPassage[];
   games: CitedGame[];
+  puzzles: PracticePuzzle[];
 };
 
 export type CoachingState =
@@ -144,6 +158,17 @@ function isGame(value: unknown): value is CitedGame {
   );
 }
 
+function isPuzzle(value: unknown): value is PracticePuzzle {
+  return (
+    isObject(value) &&
+    ["id", "fen", "url"].every((key) => typeof value[key] === "string") &&
+    isStringArray(value.solution) &&
+    isStringArray(value.themes) &&
+    typeof value.rating === "number" &&
+    (value.solver === "white" || value.solver === "black")
+  );
+}
+
 export function parseCoachingResponse(value: unknown): CoachingResponse {
   if (
     !isObject(value) ||
@@ -159,7 +184,9 @@ export function parseCoachingResponse(value: unknown): CoachingResponse {
     !(value.passages === undefined || Array.isArray(value.passages)) ||
     !(value.passages ?? []).every(isPassage) ||
     !(value.games === undefined || Array.isArray(value.games)) ||
-    !(value.games ?? []).every(isGame)
+    !(value.games ?? []).every(isGame) ||
+    !(value.puzzles === undefined || Array.isArray(value.puzzles)) ||
+    !(value.puzzles ?? []).every(isPuzzle)
   ) {
     throw new Error("The coaching service sent an unexpected response.");
   }
@@ -167,7 +194,16 @@ export function parseCoachingResponse(value: unknown): CoachingResponse {
     ...(value as CoachingResponse),
     passages: value.passages ?? [],
     games: value.games ?? [],
+    puzzles: value.puzzles ?? [],
   };
+}
+
+/** Everything this reply showed the player, so the next lessons pick new ones. */
+export function shownIds(result: CoachingResponse): string[] {
+  return [
+    ...(result.note?.citations ?? []),
+    ...result.puzzles.map((puzzle) => puzzle.id),
+  ];
 }
 
 const STATUS_MESSAGES: Record<number, string> = {
@@ -211,6 +247,16 @@ export function numberedMoves(
     text: ply % 2 === 0 ? `${ply / 2 + 1}. ${san}` : san,
     highlight: ply === highlightPly,
   }));
+}
+
+/** "discoveredAttack" -> "Discovered attack", "mateIn2" -> "Mate in 2". */
+export function formatPuzzleTheme(theme: string): string {
+  return formatTheme(
+    theme
+      .replace(/([a-z])([A-Z0-9])/g, "$1_$2")
+      .replace(/([0-9])([A-Z])/g, "$1_$2")
+      .toLowerCase(),
+  );
 }
 
 export function formatTheme(theme: string): string {

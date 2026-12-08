@@ -4,6 +4,7 @@ import { useMemo, useState, type ChangeEvent } from "react";
 
 import {
   fetchCoaching,
+  shownIds,
   loadRecentPassages,
   rememberPassages,
   saveRecentPassages,
@@ -116,7 +117,7 @@ export default function Home() {
       const result = await fetchCoaching(position, fetch, recent);
       saveRecentPassages(
         window.localStorage,
-        rememberPassages(recent, result.note?.citations ?? []),
+        rememberPassages(recent, shownIds(result)),
       );
       next = { status: "done", result };
     } catch (error) {

@@ -1,7 +1,9 @@
 import {
+  formatPuzzleTheme,
   formatTheme,
   MASTER_GAMES_CREDIT,
   numberedMoves,
+  PUZZLES_CREDIT,
   type CitedGame,
   type CoachingState,
 } from "./coaching";
@@ -57,14 +59,39 @@ export function CoachingPanel({
     return <p role="status">Your coach is looking at this position...</p>;
   }
 
-  const { note } = state.result;
+  const { note, puzzles } = state.result;
+  const practice = puzzles.length > 0 && (
+    <div>
+      <h4 className="font-semibold">Practice this pattern</h4>
+      <ul className="mt-1 space-y-1 text-sm">
+        {puzzles.map((puzzle) => (
+          <li key={puzzle.id}>
+            <a
+              href={puzzle.url}
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              Puzzle {puzzle.id}
+            </a>{" "}
+            (rated {puzzle.rating}, you play {puzzle.solver}):{" "}
+            {puzzle.themes.map(formatPuzzleTheme).join(", ")}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs">{PUZZLES_CREDIT}</p>
+    </div>
+  );
   if (!note) {
     return (
-      <p>
-        The coach&apos;s explanation didn&apos;t match Stockfish&apos;s
-        analysis, so it was not shown. Stockfish&apos;s best line below is still
-        accurate.
-      </p>
+      <div className="flex flex-col gap-2">
+        <p>
+          The coach&apos;s explanation didn&apos;t match Stockfish&apos;s
+          analysis, so it was not shown. Stockfish&apos;s best line below is
+          still accurate.
+        </p>
+        {practice}
+      </div>
     );
   }
 
@@ -105,6 +132,7 @@ export function CoachingPanel({
           <p className="mt-1 text-xs">{MASTER_GAMES_CREDIT}</p>
         </div>
       )}
+      {practice}
       {note.themes.length > 0 && (
         <p className="text-sm">
           Themes: {note.themes.map(formatTheme).join(", ")}

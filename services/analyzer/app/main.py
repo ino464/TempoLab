@@ -11,6 +11,8 @@ from app.analysis import analyze, mistakes
 from app.coaching.coach import coach_position, coaching_input_from_analysis
 from app.coaching.deepseek import CompleteJSON, DeepSeekClient, DeepSeekError
 from app.coaching.master_games import examples_for
+from app.coaching.puzzles import Puzzle, pick
+from app.coaching.query import position_themes
 from app.coaching.retriever import retrieve
 from app.coaching.schemas import CoachingNote, GameExample, Passage
 from app.pgn import PGNError
@@ -31,7 +33,11 @@ class CoachingRequest(MoveAnalysis):
 
     recent_passage_ids: list[str] = Field(
         default_factory=list,
-        description="Passage and game IDs shown recently, so new ones come first.",
+        description="Passage, game and puzzle IDs shown recently, so new ones "
+        "come first.",
+    )
+    player_rating: int | None = Field(
+        default=None, description="Used to pick practice puzzles near your level."
     )
 
 
@@ -46,6 +52,9 @@ class CoachingResponse(BaseModel):
     )
     games: list[GameExample] = Field(
         default_factory=list, description="The master games the note cites."
+    )
+    puzzles: list[Puzzle] = Field(
+        default_factory=list, description="Practice puzzles on the same themes."
     )
 
 
@@ -116,6 +125,15 @@ def coach_move(
         games = []
     position = position.model_copy(update={"passages": passages, "games": games})
     try:
+        puzzles = pick(
+            position_themes(position),
+            rating=move.player_rating or 1500,
+            recent_ids=move.recent_passage_ids,
+        )
+    except Exception:  # Coaching still works without puzzles.
+        logger.exception("Puzzle lookup failed")
+        puzzles = []
+    try:
         result = coach_position(position, complete_json)
     except DeepSeekError as error:
         raise HTTPException(
@@ -128,4 +146,5 @@ def coach_move(
         "attempts": result.attempts,
         "passages": [passage for passage in passages if passage.id in cited],
         "games": [game for game in games if game.id in cited],
+        "puzzles": puzzles,
     }

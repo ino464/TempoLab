@@ -4,11 +4,13 @@ import test from "node:test";
 import {
   coachingRequest,
   fetchCoaching,
+  formatPuzzleTheme,
   formatTheme,
   loadRecentPassages,
   numberedMoves,
   parseCoachingResponse,
   rememberPassages,
+  shownIds,
   saveRecentPassages,
 } from "../app/coaching.ts";
 
@@ -54,7 +56,14 @@ test("fills in the after-move line missing from older saved files", () => {
 });
 
 test("accepts a verified note or a withheld one", () => {
-  const ok = { note, issues: [], attempts: 1, passages: [], games: [] };
+  const ok = {
+    note,
+    issues: [],
+    attempts: 1,
+    passages: [],
+    games: [],
+    puzzles: [],
+  };
   assert.deepEqual(parseCoachingResponse(ok), ok);
   const withheld = {
     note: null,
@@ -62,6 +71,7 @@ test("accepts a verified note or a withheld one", () => {
     attempts: 2,
     passages: [],
     games: [],
+    puzzles: [],
   };
   assert.deepEqual(parseCoachingResponse(withheld), withheld);
 });
@@ -169,4 +179,42 @@ test("numbers a game's moves and marks the master's move", () => {
     { text: "2. g4", highlight: false },
     { text: "Qh4#", highlight: true },
   ]);
+});
+
+const puzzle = {
+  id: "00abc",
+  fen: "8/8/8/8/8/8/8/8 w - - 0 1",
+  solution: ["d8h4"],
+  rating: 1450,
+  themes: ["mateIn1", "discoveredAttack"],
+  url: "https://lichess.org/training/00abc",
+  solver: "black",
+};
+
+test("parses practice puzzles and tolerates older replies without them", () => {
+  const reply = { note, issues: [], attempts: 1, puzzles: [puzzle] };
+  assert.deepEqual(parseCoachingResponse(reply).puzzles, [puzzle]);
+  assert.deepEqual(
+    parseCoachingResponse({ note, issues: [], attempts: 1 }).puzzles,
+    [],
+  );
+  assert.throws(() =>
+    parseCoachingResponse({ ...reply, puzzles: [{ ...puzzle, solver: "x" }] }),
+  );
+});
+
+test("remembers cited sources and shown puzzles", () => {
+  const result = parseCoachingResponse({
+    note: { ...note, citations: ["P1", "G7"] },
+    issues: [],
+    attempts: 1,
+    puzzles: [puzzle],
+  });
+  assert.deepEqual(shownIds(result), ["P1", "G7", "00abc"]);
+});
+
+test("formats Lichess puzzle themes", () => {
+  assert.equal(formatPuzzleTheme("mateIn1"), "Mate in 1");
+  assert.equal(formatPuzzleTheme("discoveredAttack"), "Discovered attack");
+  assert.equal(formatPuzzleTheme("attackingF2F7"), "Attacking f2 f7");
 });
