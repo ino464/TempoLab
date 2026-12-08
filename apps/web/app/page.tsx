@@ -6,6 +6,8 @@ import {
   fetchCoaching,
   shownIds,
   loadRecentPassages,
+  moverRating,
+  playerRatings,
   rememberPassages,
   saveRecentPassages,
   type CoachingState,
@@ -140,7 +142,8 @@ export default function Home() {
     let next: CoachingState;
     try {
       const recent = loadRecentPassages(window.localStorage);
-      const result = await fetchCoaching(position, fetch, recent);
+      const rating = moverRating(playerRatings(pgn), position.ply);
+      const result = await fetchCoaching(position, fetch, recent, rating);
       saveRecentPassages(
         window.localStorage,
         rememberPassages(recent, shownIds(result)),
