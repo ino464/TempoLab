@@ -72,7 +72,9 @@ class CoachingEvalTests(unittest.TestCase):
         app.dependency_overrides[get_complete_json] = lambda: fake_deepseek
         self.addCleanup(app.dependency_overrides.clear)
         for name in ("examples_for", "pick", "retrieve"):
-            patcher = unittest.mock.patch(f"app.main.{name}", return_value=[])
+            patcher = unittest.mock.patch(
+                f"app.coaching.pipeline.{name}", return_value=[]
+            )
             patcher.start()
             self.addCleanup(patcher.stop)
         self.client = TestClient(app, raise_server_exceptions=False)
