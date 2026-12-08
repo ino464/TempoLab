@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
@@ -6,9 +7,11 @@ import chess
 import chess.engine
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-STOCKFISH_PATH = (
+DEFAULT_STOCKFISH_PATH = (
     REPOSITORY_ROOT / "tools" / "stockfish" / "stockfish-windows-x86-64-universal.exe"
 )
+# Set STOCKFISH_PATH to use another build, such as the Linux one in Docker.
+STOCKFISH_PATH = Path(os.environ.get("STOCKFISH_PATH") or DEFAULT_STOCKFISH_PATH)
 
 
 def _evaluation(info: chess.engine.InfoDict) -> dict[str, int | None]:

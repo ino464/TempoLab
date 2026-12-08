@@ -6,8 +6,11 @@ from app.pgn import parse_pgn
 
 
 def analyze(pgn_text):
-    evaluations = []
-    positions = parse_pgn(pgn_text)
+    return list(analyze_positions(parse_pgn(pgn_text)))
+
+
+def analyze_positions(positions):
+    """Run Stockfish on each parsed move in order, yielding one at a time."""
     for position in positions:
         board = chess.Board(position["fen_before"])
         before_analysis = analyze_position(position["fen_before"])
@@ -47,8 +50,7 @@ def analyze(pgn_text):
             "second_evaluation_before": before_analysis.get("second_evaluation"),
         }
         evaluation["classification"] = classify(evaluation)
-        evaluations.append(evaluation)
-    return evaluations
+        yield evaluation
 
 
 def mistakes(analysis):
