@@ -5,6 +5,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.162.0",
     "python-chess>=1.999",
+    "zstandard>=0.26.0",
 ]
 
 [dependency-groups]
