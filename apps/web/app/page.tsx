@@ -2,6 +2,15 @@
 
 import { useMemo, useState, type ChangeEvent } from "react";
 
+import {
+  fetchCoaching,
+  shownIds,
+  loadRecentPassages,
+  rememberPassages,
+  saveRecentPassages,
+  type CoachingState,
+} from "./coaching";
+import { CoachingPanel } from "./coaching-panel";
 import { formatEvaluation } from "./evaluation";
 import {
   parseSavedAnalysis,
@@ -97,10 +106,36 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imported, setImported] = useState(false);
+  const [coaching, setCoaching] = useState<Record<number, CoachingState>>({});
+
+  async function requestCoaching(position: CriticalPosition) {
+    const ply = position.ply;
+    setCoaching((current) => ({ ...current, [ply]: { status: "loading" } }));
+    let next: CoachingState;
+    try {
+      const recent = loadRecentPassages(window.localStorage);
+      const result = await fetchCoaching(position, fetch, recent);
+      saveRecentPassages(
+        window.localStorage,
+        rememberPassages(recent, shownIds(result)),
+      );
+      next = { status: "done", result };
+    } catch (error) {
+      next = {
+        status: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Coaching failed unexpectedly.",
+      };
+    }
+    setCoaching((current) => ({ ...current, [ply]: next }));
+  }
 
   function showResult(result: AnalysisResponse) {
     setGameMoves(result.analysis);
     setPositions(result.critical_positions);
+    setCoaching({});
     setSelectedPly(
       result.critical_positions[0]?.ply ?? result.analysis[0]?.ply ?? null,
     );
@@ -195,6 +230,8 @@ export default function Home() {
   const selectedPosition = gameMoves?.find(
     (position) => position.ply === selectedPly,
   );
+  const selectedIsCritical =
+    positions?.some((position) => position.ply === selectedPly) ?? false;
   const replay = useMemo(
     () =>
       selectedPosition
@@ -222,6 +259,7 @@ export default function Home() {
           setReplayIndex(0);
           setError(null);
           setImported(false);
+          setCoaching({});
         }}
         placeholder="Paste your PGN here..."
         rows={10}
@@ -356,6 +394,14 @@ export default function Home() {
                 ? "Evaluation change: mate score involved"
                 : `Change for the moving player: ${selectedPosition.centipawn > 0 ? "+" : ""}${selectedPosition.centipawn} centipawns`}
             </p>
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold">Coaching</h3>
+            <CoachingPanel
+              state={coaching[selectedPosition.ply]}
+              onRequest={() => requestCoaching(selectedPosition)}
+              critical={selectedIsCritical}
+            />
           </div>
           <details>
             <summary>Analysis details</summary>

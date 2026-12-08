@@ -22,3 +22,6 @@ coverage/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Large downloaded datasets (game databases, raw books)
+services/analyzer/data/raw/

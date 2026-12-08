@@ -1,0 +1,43 @@
+[
+  {
+    "id": "capablanca-1921",
+    "title": "Chess Fundamentals",
+    "author": "José Raúl Capablanca",
+    "year": 1921,
+    "license": "Public domain in the USA",
+    "url": "https://www.gutenberg.org/ebooks/33870",
+    "format": "epub",
+    "file": "raw/capablanca-chess-fundamentals.epub"
+  },
+  {
+    "id": "lasker-1915",
+    "title": "Chess Strategy",
+    "author": "Edward Lasker",
+    "year": 1915,
+    "license": "Public domain in the USA",
+    "url": "https://www.gutenberg.org/ebooks/5614",
+    "format": "epub",
+    "file": "raw/lasker-chess-strategy.epub"
+  },
+  {
+    "id": "staunton-1870",
+    "title": "The Blue Book of Chess",
+    "author": "Howard Staunton",
+    "year": 1870,
+    "license": "Public domain in the USA",
+    "url": "https://www.gutenberg.org/ebooks/16377",
+    "format": "epub",
+    "file": "raw/staunton-blue-book-of-chess.epub"
+  },
+  {
+    "id": "wikibooks-chess",
+    "title": "Chess (Wikibooks)",
+    "author": "Wikibooks contributors",
+    "year": 2026,
+    "license": "CC BY-SA 4.0",
+    "url": "https://en.wikibooks.org/wiki/Chess",
+    "format": "html_dir",
+    "file": "raw/wikibooks-chess",
+    "exclude": "(?i)computer_chess|0x88|print(able)?_version|variant|history|programming|arranging_the_board|puzzles|homework|solution|hint|famous_games|sample_chess_game|tournaments|index_of|opening_theory_table|notating|notation|glossary"
+  }
+]
