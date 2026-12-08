@@ -282,3 +282,16 @@ test("talks to the local backend unless NEXT_PUBLIC_API_URL is set", () => {
     `${process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8000"}/api/v1/coach`,
   );
 });
+
+test("shows the backend's message when coaching is rate limited", async () => {
+  const limited = async () =>
+    new Response(JSON.stringify({ detail: "Try again later, please." }), {
+      status: 429,
+    });
+  await assert.rejects(
+    fetchCoaching(position, limited),
+    /Try again later, please\./,
+  );
+  const bare = async () => new Response("oops", { status: 429 });
+  await assert.rejects(fetchCoaching(position, bare), /coaching limit/);
+});
