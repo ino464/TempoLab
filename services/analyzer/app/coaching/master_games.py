@@ -13,19 +13,30 @@ import re
 import sqlite3
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import chess
 import chess.polyglot
 
+from app.coaching.schemas import CoachingInput, GameExample
+
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "master_games.sqlite"
 CREDIT = "Lumbra's Gigabase (CC BY-NC 4.0)"
 
 _HEADER = re.compile(r'^\[(\w+) "(.*)"\]\s*$')
 _FAST_CHESS = re.compile(
-    r"blitz|bullet|rapid|armageddon|\b\d+\+\d+\b|\b\d+-0\b", re.IGNORECASE
+    r"blitz|bullet|rapid|armageddon|\b\d+\+\d+\b|\b\d+-0\b"
+    # Series that are rapid or online without saying so in the event name.
+    r"|speed chess|pro league|tour final|global chess league|\bCCT\b"
+    r"|champions chess tour|960|fischer random|freestyle|blindfold|simul",
+    re.IGNORECASE,
+)
+_SECONDS = re.compile(r"^(\d+)(?:\+\d+)?$")
+# Sites like "chess.com INT", "chess24.com INT", "ICC INT": games played online.
+_ONLINE = re.compile(
+    r"\bINT$|\.(?:com|org|net)\b|\bICC\b|tornelo|online", re.IGNORECASE
 )
 _NOISE = re.compile(r"\{[^}]*\}|\([^()]*\)|\$\d+|\d+\.(?:\.\.)?|1-0|0-1|1/2-1/2|\*")
 
@@ -76,6 +87,19 @@ def _elo(headers: dict[str, str], key: str) -> int:
     return int(value) if value.isdigit() else 0
 
 
+def _is_classical(time_control: str) -> bool:
+    """False for "Blitz", "Rapid" or a short clock like "180+2" or "1500+10"."""
+    if time_control in ("Blitz", "Rapid"):
+        return False
+    match = _SECONDS.match(time_control)
+    if not match:
+        return True  # "Classical", "40/5400+30:1800+30", missing or unknown
+    base = int(match.group(1))
+    if base <= 150:
+        base *= 60  # small numbers like "90+30" are minutes, not seconds
+    return base >= 3600
+
+
 def _key(board: chess.Board) -> int:
     """Polyglot hash of the position, as a signed 64-bit int for SQLite."""
     value = chess.polyglot.zobrist_hash(board)
@@ -87,12 +111,14 @@ def build_index(
     db_path: Path = DB_PATH,
     min_elo: int = 2550,
     max_ply: int = 24,
-    max_examples: int = 12,
+    max_examples: int = 16,
 ) -> int:
     """Index games where both players are rated min_elo+. Returns games indexed.
 
     Only positions reached by at least two games are kept, with up to
-    max_examples games each (highest-rated first), which keeps the file small.
+    max_examples games each, which keeps the file small. The examples are a
+    fixed pseudo-random sample rather than the highest-rated games, otherwise
+    almost every position would show the same few top players.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db_path.unlink(missing_ok=True)
@@ -119,6 +145,12 @@ def build_index(
                 continue  # games from a custom starting position
             if _FAST_CHESS.search(headers.get("Event", "")):
                 continue  # keep classical games: better examples
+            if not _is_classical(headers.get("TimeControl", "")):
+                continue
+            if _ONLINE.search(headers.get("Site", "")) or _ONLINE.search(
+                headers.get("Event", "")
+            ):
+                continue  # over-the-board games only
             if not (headers.get("WhiteFideId") and headers.get("BlackFideId")):
                 continue  # drops engine games, "NN" and unidentified players
             if not headers.get("Date", "")[:4].isdigit():
@@ -173,7 +205,7 @@ def build_index(
                    COUNT(*) OVER (PARTITION BY p.key) AS reached,
                    ROW_NUMBER() OVER (
                        PARTITION BY p.key
-                       ORDER BY g.white_elo + g.black_elo DESC, g.date DESC
+                       ORDER BY (g.id * 2654435761) % 4294967296
                    ) AS rank
             FROM all_positions p JOIN games g ON g.id = p.game_id
         )
@@ -236,6 +268,63 @@ def _to_game(row: tuple) -> MasterGame:
         next_move=row[8],
         moves=row[9].split(),
     )
+
+
+def examples_for(
+    position: CoachingInput,
+    limit: int = 2,
+    recent_ids: Iterable[str] = (),
+    db_path: Path = DB_PATH,
+) -> list[GameExample]:
+    """Master games where the player chose Stockfish's best move here.
+
+    Only those games are used, so every game backs up the engine's advice
+    and the move it shows is one the verifier already allows. Games the
+    player saw recently go to the back of the queue.
+    """
+    if position.best_move is None:
+        return []
+    recent = set(recent_ids)
+    games = [
+        game
+        for game in lookup(position.fen_before, db_path=db_path)
+        if game.next_move == position.best_move
+    ]
+    games.sort(key=lambda game: game.id in recent)  # stable: keeps Elo order
+    picked: list[MasterGame] = []
+    players: set[str] = set()
+    for game in games:
+        if {game.white, game.black} & players:
+            continue  # a different player in each example
+        picked.append(game)
+        players |= {game.white, game.black}
+        if len(picked) == limit:
+            break
+    key = _key(chess.Board(position.fen_before))
+    return [_example(game, key) for game in picked]
+
+
+def _example(game: MasterGame, key: int) -> GameExample:
+    """Find where the game reached the position (it may arrive by another order)."""
+    board = chess.Board()
+    ply = 0
+    while _key(board) != key and ply < len(game.moves):
+        board.push_san(game.moves[ply])
+        ply += 1
+    return GameExample(
+        **{
+            **vars(game),
+            "white": display_name(game.white),
+            "black": display_name(game.black),
+        },
+        ply=ply,
+    )
+
+
+def display_name(name: str) -> str:
+    """ "Carlsen, Magnus" -> "Magnus Carlsen", the way people say it."""
+    last, _, first = name.partition(",")
+    return f"{first.strip()} {last.strip()}" if first.strip() else name.strip()
 
 
 if __name__ == "__main__":

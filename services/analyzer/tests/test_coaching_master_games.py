@@ -6,7 +6,16 @@ from pathlib import Path
 
 import chess
 
-from app.coaching.master_games import build_index, lookup, read_games, san_moves
+from app.coaching.master_games import (
+    _is_classical,
+    build_index,
+    display_name,
+    examples_for,
+    lookup,
+    read_games,
+    san_moves,
+)
+from app.coaching.schemas import CoachingInput
 
 RUY_LOPEZ = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6"
 
@@ -85,6 +94,9 @@ class MasterGamesTest(unittest.TestCase):
             game("Engine", "NN", RUY_LOPEZ, WhiteFideId=None),
             game("No", "Year", RUY_LOPEZ, date="????.??.??"),
             game("Other", "License", RUY_LOPEZ, Source="Lichess Broadcast"),
+            game("Online", "Game", RUY_LOPEZ, Site="chess.com INT"),
+            game("Short", "Clock", RUY_LOPEZ, TimeControl="900+10"),
+            game("Speed", "Series", RUY_LOPEZ, event="Speed Chess Super Swiss"),
             game("Custom", "Start", RUY_LOPEZ, SetUp="1"),
             game("Broken", "Moves", "1. e4 e5 2. Ke3"),
         ]
@@ -105,6 +117,47 @@ class MasterGamesTest(unittest.TestCase):
         games = lookup(self.after("e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6"), db_path=db)
         self.assertEqual(len(games), 2)
         self.assertEqual({g.white for g in games} & {"So"}, {"So"})
+
+    def test_examples_back_up_the_engine_move_with_different_players(self):
+        db, _ = self.build(
+            game(
+                "Carlsen, Magnus", "Caruana, Fabiano", RUY_LOPEZ + " 5. O-O", elo=2830
+            ),
+            game("Carlsen, Magnus", "Ding, Liren", RUY_LOPEZ + " 5. O-O", elo=2820),
+            game("So, Wesley", "Giri, Anish", RUY_LOPEZ + " 5. O-O", elo=2760),
+            game("Nakamura, Hikaru", "Aronian, Levon", RUY_LOPEZ + " 5. d3", elo=2800),
+        )
+        fen = self.after("e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6")
+        position = CoachingInput(
+            fen_before=fen,
+            move_played="a2a3",
+            evaluation_before={"centipawns": 30, "mate": None},
+            evaluation_after={"centipawns": -40, "mate": None},
+            centipawn_change=-70,
+            best_move="e1g1",
+            principal_variation=["e1g1"],
+        )
+        examples = examples_for(position, db_path=db)
+        self.assertEqual(
+            [(e.white, e.black) for e in examples],
+            [("Magnus Carlsen", "Fabiano Caruana"), ("Wesley So", "Anish Giri")],
+        )
+        self.assertEqual({e.next_move for e in examples}, {"e1g1"})
+        self.assertEqual(examples[0].ply, 8)
+        self.assertEqual(examples[0].moves[8], "O-O")
+
+        recent = examples_for(position, recent_ids=[examples[0].id], db_path=db)
+        self.assertEqual(recent[0].black, "Liren Ding")
+
+    def test_display_name(self):
+        self.assertEqual(display_name("Carlsen, Magnus"), "Magnus Carlsen")
+        self.assertEqual(display_name("Hou Yifan"), "Hou Yifan")
+
+    def test_is_classical(self):
+        for time_control in ("Classical", "40/5400+30:1800+30", "5400+30", "90+30", ""):
+            self.assertTrue(_is_classical(time_control), time_control)
+        for time_control in ("Blitz", "Rapid", "180+2", "1500+10", "15+0"):
+            self.assertFalse(_is_classical(time_control), time_control)
 
     def test_lookup_without_an_index_returns_nothing(self):
         missing = Path(tempfile.gettempdir()) / "no-such-index.sqlite"

@@ -1,6 +1,6 @@
 import unittest
 
-from app.coaching.schemas import CoachingInput, CoachingNote, Passage
+from app.coaching.schemas import CoachingInput, CoachingNote, GameExample, Passage
 from app.coaching.verifier import verify
 
 # After 1.f3 e5 2.g4, Black can mate with Qh4#. Black played Nc6 instead.
@@ -83,6 +83,29 @@ class VerifierTests(unittest.TestCase):
         )
         with_passage = position(passages=[Passage(id="P1", text="Check first.")])
         self.assertEqual(verify(note(citations=["P1"]), with_passage), [])
+
+    def test_game_citations_must_match_games(self):
+        game = GameExample(
+            id="G7",
+            white="A",
+            black="B",
+            white_elo=2700,
+            black_elo=2700,
+            event="E",
+            year="2019",
+            result="1-0",
+            next_move="d8h4",
+            ply=3,
+            moves=["f3", "e5", "g4", "Qh4#"],
+        )
+        self.assertEqual(
+            codes(verify(note(citations=["G7"]), position())), ["unknown_citation"]
+        )
+        self.assertEqual(verify(note(citations=["G7"]), position(games=[game])), [])
+
+    def test_game_ids_in_text_must_be_real(self):
+        issues = verify(note(better_idea="Same idea as in G99."), position())
+        self.assertEqual(codes(issues), ["unknown_citation"])
 
 
 if __name__ == "__main__":

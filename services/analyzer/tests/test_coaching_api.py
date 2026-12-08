@@ -5,6 +5,7 @@ import unittest.mock
 from fastapi.testclient import TestClient
 
 from app.coaching.deepseek import DeepSeekError
+from app.coaching.schemas import GameExample
 from app.main import app, get_complete_json
 
 FEN = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
@@ -40,11 +41,29 @@ NOTE = {
     "citations": [],
 }
 
+GAME = {
+    "id": "G7",
+    "white": "Magnus Carlsen",
+    "black": "Fabiano Caruana",
+    "white_elo": 2830,
+    "black_elo": 2800,
+    "event": "Norway Chess",
+    "year": "2019",
+    "result": "1-0",
+    "next_move": "d8h4",
+    "ply": 3,
+    "moves": ["f3", "e5", "g4", "Qh4#"],
+}
+
 
 class CoachingAPITests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app, raise_server_exceptions=False)
         self.addCleanup(app.dependency_overrides.clear)
+        # Tests must not depend on whether the local games index is built.
+        patcher = unittest.mock.patch("app.main.examples_for", return_value=[])
+        self.examples_for = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def use(self, complete_json):
         app.dependency_overrides[get_complete_json] = lambda: complete_json
@@ -91,6 +110,37 @@ class CoachingAPITests(unittest.TestCase):
             response = self.client.post("/api/v1/coach", json=MOVE)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["passages"], [])
+
+    def test_cites_a_master_game(self):
+        self.examples_for.return_value = [GameExample(**GAME)]
+        seen = {}
+
+        def cite_game(messages):
+            seen["prompt"] = messages[-1]["content"]
+            return {**NOTE, "citations": ["G7"]}
+
+        self.use(cite_game)
+        body = self.client.post(
+            "/api/v1/coach", json={**MOVE, "recent_passage_ids": ["G3"]}
+        ).json()
+        self.assertEqual([g["id"] for g in body["games"]], ["G7"])
+        self.assertEqual(body["games"][0]["moves"][3], "Qh4#")
+        self.assertIn("[G7] Magnus Carlsen (2830) vs Fabiano Caruana", seen["prompt"])
+        self.assertEqual(self.examples_for.call_args.kwargs["recent_ids"], ["G3"])
+
+    def test_uncited_games_are_not_returned(self):
+        self.examples_for.return_value = [GameExample(**GAME)]
+        self.use(lambda messages: NOTE)
+        self.assertEqual(
+            self.client.post("/api/v1/coach", json=MOVE).json()["games"], []
+        )
+
+    def test_game_lookup_failure_still_coaches(self):
+        self.examples_for.side_effect = OSError("locked")
+        self.use(lambda messages: NOTE)
+        with self.assertLogs("app.main", level="ERROR"):
+            response = self.client.post("/api/v1/coach", json=MOVE)
+        self.assertIsNotNone(response.json()["note"])
 
     def test_withheld_note_reports_issues(self):
         self.use(lambda messages: {**NOTE, "better_move": "g8f6"})

@@ -1,4 +1,35 @@
-import { formatTheme, type CoachingState } from "./coaching";
+import {
+  formatTheme,
+  MASTER_GAMES_CREDIT,
+  numberedMoves,
+  type CitedGame,
+  type CoachingState,
+} from "./coaching";
+
+function MasterGame({ game }: { game: CitedGame }) {
+  return (
+    <li>
+      <p>
+        {game.white} ({game.white_elo}) vs {game.black} ({game.black_elo}),{" "}
+        {game.event}, {game.year}, {game.result}
+      </p>
+      <details className="pl-3">
+        <summary className="cursor-pointer">Show the game</summary>
+        <p className="mt-1 font-mono">
+          {numberedMoves(game.moves, game.ply).map((move, ply) => (
+            <span key={ply}>
+              {move.highlight ? (
+                <strong className="underline">{move.text}</strong>
+              ) : (
+                move.text
+              )}{" "}
+            </span>
+          ))}
+        </p>
+      </details>
+    </li>
+  );
+}
 
 export function CoachingPanel({
   state,
@@ -61,6 +92,17 @@ export function CoachingPanel({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {state.result.games.length > 0 && (
+        <div>
+          <h4 className="font-semibold">Masters who found the better move</h4>
+          <ul className="mt-1 space-y-2 text-sm">
+            {state.result.games.map((game) => (
+              <MasterGame key={game.id} game={game} />
+            ))}
+          </ul>
+          <p className="mt-1 text-xs">{MASTER_GAMES_CREDIT}</p>
         </div>
       )}
       {note.themes.length > 0 && (

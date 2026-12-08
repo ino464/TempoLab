@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field
 from app.analysis import analyze, mistakes
 from app.coaching.coach import coach_position, coaching_input_from_analysis
 from app.coaching.deepseek import CompleteJSON, DeepSeekClient, DeepSeekError
+from app.coaching.master_games import examples_for
 from app.coaching.retriever import retrieve
-from app.coaching.schemas import CoachingNote, Passage
+from app.coaching.schemas import CoachingNote, GameExample, Passage
 from app.pgn import PGNError
 from app.schemas import AnalysisResponse, MoveAnalysis
 
@@ -28,7 +29,10 @@ class CoachingIssue(BaseModel):
 class CoachingRequest(MoveAnalysis):
     """A critical position from /api/v1/analyze, plus what the player has seen."""
 
-    recent_passage_ids: list[str] = Field(default_factory=list)
+    recent_passage_ids: list[str] = Field(
+        default_factory=list,
+        description="Passage and game IDs shown recently, so new ones come first.",
+    )
 
 
 class CoachingResponse(BaseModel):
@@ -39,6 +43,9 @@ class CoachingResponse(BaseModel):
     attempts: int
     passages: list[Passage] = Field(
         default_factory=list, description="The passages the note cites."
+    )
+    games: list[GameExample] = Field(
+        default_factory=list, description="The master games the note cites."
     )
 
 
@@ -102,7 +109,12 @@ def coach_move(
     except Exception:  # Coaching still works without passages.
         logger.exception("Passage retrieval failed")
         passages = []
-    position = position.model_copy(update={"passages": passages})
+    try:
+        games = examples_for(position, recent_ids=move.recent_passage_ids)
+    except Exception:  # Coaching still works without master games.
+        logger.exception("Master game lookup failed")
+        games = []
+    position = position.model_copy(update={"passages": passages, "games": games})
     try:
         result = coach_position(position, complete_json)
     except DeepSeekError as error:
@@ -115,4 +127,5 @@ def coach_move(
         "issues": [vars(issue) for issue in result.issues],
         "attempts": result.attempts,
         "passages": [passage for passage in passages if passage.id in cited],
+        "games": [game for game in games if game.id in cited],
     }

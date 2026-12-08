@@ -1,7 +1,7 @@
 import unittest
 
 from app.coaching.prompt import build_messages, format_evaluation
-from app.coaching.schemas import CoachingInput, Passage
+from app.coaching.schemas import CoachingInput, GameExample, Passage
 from app.schemas import EngineEvaluation
 
 # After 1.f3 e5 2.g4, Black missed Qh4# and played Nc6.
@@ -42,6 +42,32 @@ class PromptTests(unittest.TestCase):
     def test_empty_rag_slot(self):
         user = build_messages(position())[1]["content"]
         self.assertIn("## Reference passages\n(none)", user)
+
+    def test_master_games_render_with_ids_and_the_move_played(self):
+        game = GameExample(
+            id="G7",
+            white="Magnus Carlsen",
+            black="Fabiano Caruana",
+            white_elo=2830,
+            black_elo=2800,
+            event="Norway Chess",
+            year="2019",
+            result="0-1",
+            next_move="d8h4",
+            ply=3,
+            moves=["f3", "e5", "g4", "Qh4#"],
+        )
+        user = build_messages(position(games=[game]))[1]["content"]
+        self.assertIn(
+            "[G7] Magnus Carlsen (2830) vs Fabiano Caruana (2800), Norway Chess, "
+            "2019, result 0-1. Fabiano Caruana played 2... Qh4# here.",
+            user,
+        )
+        self.assertNotIn("e5 g4", user)  # the rest of the game stays out
+
+    def test_no_master_games(self):
+        user = build_messages(position())[1]["content"]
+        self.assertIn("## Master games from this position\n(none)", user)
 
     def test_passages_render_with_ids(self):
         passages = [Passage(id="P1", text="Checks first.", source="Coaching notes")]

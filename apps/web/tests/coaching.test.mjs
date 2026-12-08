@@ -6,6 +6,7 @@ import {
   fetchCoaching,
   formatTheme,
   loadRecentPassages,
+  numberedMoves,
   parseCoachingResponse,
   rememberPassages,
   saveRecentPassages,
@@ -53,13 +54,14 @@ test("fills in the after-move line missing from older saved files", () => {
 });
 
 test("accepts a verified note or a withheld one", () => {
-  const ok = { note, issues: [], attempts: 1, passages: [] };
+  const ok = { note, issues: [], attempts: 1, passages: [], games: [] };
   assert.deepEqual(parseCoachingResponse(ok), ok);
   const withheld = {
     note: null,
     issues: [{ code: "unverified_move_in_text", detail: "x" }],
     attempts: 2,
     passages: [],
+    games: [],
   };
   assert.deepEqual(parseCoachingResponse(withheld), withheld);
 });
@@ -134,4 +136,37 @@ test("stores history in localStorage-like storage and survives bad data", () => 
   data.set("tempolab.recentPassages", "{not json");
   assert.deepEqual(loadRecentPassages(storage), []);
   assert.deepEqual(loadRecentPassages(undefined), []);
+});
+
+const game = {
+  id: "G7",
+  white: "Magnus Carlsen",
+  black: "Fabiano Caruana",
+  white_elo: 2830,
+  black_elo: 2800,
+  event: "Norway Chess",
+  year: "2019",
+  result: "0-1",
+  next_move: "d8h4",
+  ply: 3,
+  moves: ["f3", "e5", "g4", "Qh4#"],
+};
+
+test("parses cited master games and tolerates older replies without them", () => {
+  const reply = { note, issues: [], attempts: 1, passages: [], games: [game] };
+  assert.deepEqual(parseCoachingResponse(reply).games, [game]);
+  const older = parseCoachingResponse({ note, issues: [], attempts: 1 });
+  assert.deepEqual(older.games, []);
+  assert.throws(() =>
+    parseCoachingResponse({ ...reply, games: [{ ...game, ply: "3" }] }),
+  );
+});
+
+test("numbers a game's moves and marks the master's move", () => {
+  assert.deepEqual(numberedMoves(game.moves, game.ply), [
+    { text: "1. f3", highlight: false },
+    { text: "e5", highlight: false },
+    { text: "2. g4", highlight: false },
+    { text: "Qh4#", highlight: true },
+  ]);
 });

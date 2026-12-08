@@ -33,6 +33,22 @@ class Passage(BaseModel):
     themes: list[Theme] = []
 
 
+class GameExample(BaseModel):
+    """A master game that reached the same position. Facts come from the database."""
+
+    id: str = Field(description="Stable citation ID, for example 'G1834'.")
+    white: str
+    black: str
+    white_elo: int
+    black_elo: int
+    event: str
+    year: str
+    result: str
+    next_move: str = Field(description="What the master played here, in UCI.")
+    ply: int = Field(description="Half-moves played before this position.")
+    moves: list[str] = Field(description="The whole game in SAN, for replay.")
+
+
 class CoachingInput(BaseModel):
     """Everything the model is allowed to know about one critical position."""
 
@@ -53,6 +69,7 @@ class CoachingInput(BaseModel):
         "in UCI. Shows how the opponent punishes the mistake.",
     )
     passages: list[Passage] = Field(default_factory=list)
+    games: list[GameExample] = Field(default_factory=list)
 
 
 class CoachingNote(BaseModel):
@@ -75,5 +92,6 @@ class CoachingNote(BaseModel):
     themes: list[Theme] = Field(default_factory=list)
     citations: list[str] = Field(
         default_factory=list,
-        description="IDs of passages used. Must be empty when no passages are given.",
+        description="IDs of passages (P...) and master games (G...) used. "
+        "Must be empty when none are given.",
     )

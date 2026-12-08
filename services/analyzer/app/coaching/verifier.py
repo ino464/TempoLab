@@ -27,6 +27,9 @@ _SAN_PATTERN = re.compile(
 )
 
 
+_GAME_ID = re.compile(r"\bG\d+\b")
+
+
 @dataclass(frozen=True)
 class Issue:
     code: str
@@ -52,15 +55,20 @@ def verify(note: CoachingNote, position: CoachingInput) -> list[Issue]:
     issues.extend(_check_key_line(board, note.key_line, position.principal_variation))
 
     known_ids = {passage.id for passage in position.passages}
+    known_ids |= {game.id for game in position.games}
     for citation in note.citations:
         if citation not in known_ids:
             issues.append(Issue("unknown_citation", citation))
 
     allowed = _allowed_san(position)
     for field in ("headline", "what_went_wrong", "better_idea"):
-        for san in _mentioned_san(getattr(note, field)):
+        text = getattr(note, field)
+        for san in _mentioned_san(text):
             if san not in allowed:
                 issues.append(Issue("unverified_move_in_text", f"{field}: {san}"))
+        for game_id in _GAME_ID.findall(text):
+            if game_id not in known_ids:
+                issues.append(Issue("unknown_citation", f"{field}: {game_id}"))
 
     return issues
 

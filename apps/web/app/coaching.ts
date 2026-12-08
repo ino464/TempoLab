@@ -17,12 +17,31 @@ export type CoachingIssue = { code: string; detail: string };
 /** A library passage the note cites, so the player can read the source. */
 export type CitedPassage = { id: string; text: string; source: string | null };
 
+/** A master game that reached the same position and played the engine's move. */
+export type CitedGame = {
+  id: string;
+  white: string;
+  black: string;
+  white_elo: number;
+  black_elo: number;
+  event: string;
+  year: string;
+  result: string;
+  next_move: string;
+  ply: number;
+  moves: string[];
+};
+
+export const MASTER_GAMES_CREDIT =
+  "Master games from Lumbra's Gigabase (CC BY-NC 4.0)";
+
 /** A verified note, or `note: null` with the issues that blocked it. */
 export type CoachingResponse = {
   note: CoachingNote | null;
   issues: CoachingIssue[];
   attempts: number;
   passages: CitedPassage[];
+  games: CitedGame[];
 };
 
 export type CoachingState =
@@ -112,6 +131,19 @@ function isPassage(value: unknown): value is CitedPassage {
   );
 }
 
+function isGame(value: unknown): value is CitedGame {
+  return (
+    isObject(value) &&
+    ["id", "white", "black", "event", "year", "result", "next_move"].every(
+      (key) => typeof value[key] === "string",
+    ) &&
+    typeof value.white_elo === "number" &&
+    typeof value.black_elo === "number" &&
+    typeof value.ply === "number" &&
+    isStringArray(value.moves)
+  );
+}
+
 export function parseCoachingResponse(value: unknown): CoachingResponse {
   if (
     !isObject(value) ||
@@ -125,11 +157,17 @@ export function parseCoachingResponse(value: unknown): CoachingResponse {
     ) ||
     typeof value.attempts !== "number" ||
     !(value.passages === undefined || Array.isArray(value.passages)) ||
-    !(value.passages ?? []).every(isPassage)
+    !(value.passages ?? []).every(isPassage) ||
+    !(value.games === undefined || Array.isArray(value.games)) ||
+    !(value.games ?? []).every(isGame)
   ) {
     throw new Error("The coaching service sent an unexpected response.");
   }
-  return { ...(value as CoachingResponse), passages: value.passages ?? [] };
+  return {
+    ...(value as CoachingResponse),
+    passages: value.passages ?? [],
+    games: value.games ?? [],
+  };
 }
 
 const STATUS_MESSAGES: Record<number, string> = {
@@ -162,6 +200,17 @@ export async function fetchCoaching(
     );
   }
   return parseCoachingResponse(await response.json());
+}
+
+/** A game's moves as numbered text, marking the move played from our position. */
+export function numberedMoves(
+  moves: string[],
+  highlightPly: number,
+): { text: string; highlight: boolean }[] {
+  return moves.map((san, ply) => ({
+    text: ply % 2 === 0 ? `${ply / 2 + 1}. ${san}` : san,
+    highlight: ply === highlightPly,
+  }));
 }
 
 export function formatTheme(theme: string): string {

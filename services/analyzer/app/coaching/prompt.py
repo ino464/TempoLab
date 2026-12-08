@@ -8,7 +8,7 @@ import json
 
 import chess
 
-from app.coaching.schemas import CoachingInput, CoachingNote, Passage
+from app.coaching.schemas import CoachingInput, CoachingNote, GameExample, Passage
 from app.schemas import EngineEvaluation
 
 SYSTEM_PROMPT = """\
@@ -30,8 +30,13 @@ Ground rules:
   supports your explanation, put its ID in citations and explain its idea in
   your own modern words. Never copy moves or old notation from a passage.
   Skip passages that don't fit this position; citing none is fine.
-- Only cite passages by the IDs given. If no passages are given, citations
-  must be an empty list.
+- Master games are real games where a strong player reached this exact
+  position and played Stockfish's best move. When one helps, cite its ID and
+  mention it as proof, for example "Carlsen chose the same move against Ding
+  in 2020". Use only the names, years and events given. Never invent games or
+  players, and don't describe what happened later in the game.
+- Only cite passages and games by the IDs given. If none are given,
+  citations must be an empty list.
 - Reply with a single JSON object that matches this JSON schema, and nothing
   else:
 {schema}
@@ -78,6 +83,9 @@ def _position_block(position: CoachingInput) -> str:
         "",
         "## Reference passages",
         _passages_block(position.passages),
+        "",
+        "## Master games from this position",
+        _games_block(board, position.games),
     ]
     return "\n".join(lines)
 
@@ -132,3 +140,17 @@ def _passages_block(passages: list[Passage]) -> str:
         source = f" (source: {passage.source})" if passage.source else ""
         blocks.append(f"[{passage.id}]{source}\n{passage.text}")
     return "\n\n".join(blocks)
+
+
+def _games_block(board: chess.Board, games: list[GameExample]) -> str:
+    if not games:
+        return "(none)"
+    blocks = []
+    for game in games:
+        mover = game.white if board.turn == chess.WHITE else game.black
+        blocks.append(
+            f"[{game.id}] {game.white} ({game.white_elo}) vs {game.black} "
+            f"({game.black_elo}), {game.event}, {game.year}, result {game.result}. "
+            f"{mover} played {_san_line(board, [game.next_move])} here."
+        )
+    return "\n".join(blocks)
