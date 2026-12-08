@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/variation.test.mjs && node tests/evaluation.test.mjs && node tests/saved-analysis.test.mjs && node tests/coaching.test.mjs && node tests/move-labels.test.mjs && node tests/analysis-stream.test.mjs"
+    "test": "node tests/variation.test.mjs && node tests/evaluation.test.mjs && node tests/saved-analysis.test.mjs && node tests/coaching.test.mjs && node tests/move-labels.test.mjs && node tests/analysis-stream.test.mjs && node tests/board-marks.test.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
