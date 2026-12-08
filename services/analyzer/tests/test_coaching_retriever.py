@@ -1,7 +1,13 @@
 import unittest
 
 from app.coaching.library import load_library
-from app.coaching.retriever import retrieve, retrieve_for_themes, tokenize
+from app.coaching.retriever import (
+    query_terms,
+    query_themes,
+    retrieve,
+    retrieve_for_themes,
+    tokenize,
+)
 from app.coaching.schemas import CoachingInput, Passage
 
 
@@ -45,6 +51,33 @@ class RetrieverTests(unittest.TestCase):
         self.assertEqual(
             retrieve_for_themes({"endgame_technique"}, passages=unrelated), []
         )
+
+
+class LabelTests(unittest.TestCase):
+    SACRIFICE = (
+        passage("s1", "A sacrifice gives up material to seize the initiative.", "A"),
+        passage("p1", "Protect every piece; an undefended piece is lost.", "B"),
+    )
+
+    def test_label_words_join_the_query(self):
+        self.assertIn("sacrifice", query_terms({"tactics"}, "brilliant"))
+        self.assertNotIn("sacrifice", query_terms({"tactics"}))
+
+    def test_moves_that_were_not_mistakes_drop_mistake_themes(self):
+        themes = {"hanging_piece", "tactics"}
+        self.assertEqual(query_themes(themes, "brilliant"), {"tactics"})
+        self.assertEqual(query_themes(themes, "blunder"), themes)
+        self.assertEqual(query_themes({"hanging_piece"}, "good"), {"other"})
+
+    def test_a_brilliant_sacrifice_fetches_sacrifice_passages(self):
+        blunder = retrieve_for_themes(
+            {"hanging_piece"}, k=1, passages=self.SACRIFICE, label="blunder"
+        )
+        brilliant = retrieve_for_themes(
+            {"hanging_piece"}, k=1, passages=self.SACRIFICE, label="brilliant"
+        )
+        self.assertEqual([p.id for p in blunder], ["p1"])
+        self.assertEqual([p.id for p in brilliant], ["s1"])
 
 
 class RealLibraryTests(unittest.TestCase):

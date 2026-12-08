@@ -104,6 +104,7 @@ class CoachingAPITests(unittest.TestCase):
                 "/api/v1/coach", json={**MOVE, "recent_passage_ids": ["P1", "P2"]}
             )
         self.assertEqual(retrieve.call_args.kwargs["recent_ids"], ["P1", "P2"])
+        self.assertEqual(retrieve.call_args.kwargs["label"], "blunder")
 
     def test_retrieval_failure_still_coaches(self):
         self.use(lambda messages: NOTE)

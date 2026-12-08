@@ -4,6 +4,10 @@ Scoring is BM25, the classic keyword-search formula: it needs no model or API,
 is easy to test, and works well for a library of a few thousand passages.
 If you later switch to embeddings, only `_relevance` has to change.
 
+The query comes from the position's themes (app.coaching.query) plus words
+for the move's label, so a brilliant sacrifice looks for passages about
+sacrifices and initiative rather than about pieces left hanging.
+
 On top of relevance, three variety rules keep citations from feeling repetitive:
 - MMR: each next pick must be relevant *and* unlike the passages already picked.
 - At most one passage per source in a single note.
@@ -17,6 +21,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
 
+from app.classify import MoveLabel
 from app.coaching.library import load_library
 from app.coaching.query import position_themes
 from app.coaching.schemas import CoachingInput, Passage, Theme
@@ -35,6 +40,20 @@ THEME_TERMS: dict[Theme, str] = {
     "allowed_mate": "mate checkmate king defend escape back rank threat",
     "other": "plan position strategy",
 }
+# Words for each move label, added to the query.
+LABEL_TERMS: dict[MoveLabel, str] = {
+    "blunder": "blunder error careless oversight overlook threat lose",
+    "mistake": "mistake error weaken weakness careless plan",
+    "good": "plan idea improve develop position strategy",
+    "great": "only move precise exact forced accurate defence resource",
+    "brilliant": "sacrifice sacrifices initiative attack combination compensation",
+}
+# Themes that describe what goes wrong after a move. On a move that wasn't a
+# mistake they mostly mean a deliberate sacrifice, so they would fetch the
+# wrong passages ("protect your pieces" for a brilliant move).
+MISTAKE_ONLY_THEMES: frozenset[Theme] = frozenset({"hanging_piece", "allowed_mate"})
+GOOD_LABELS: frozenset[MoveLabel] = frozenset({"good", "great", "brilliant"})
+
 THEME_BONUS = 3.0  # added to the score of hand-tagged passages sharing a theme
 RECENT_PENALTY = 0.25  # recently seen passages keep only this share of their score
 MMR_LAMBDA = 0.7  # 1.0 = pure relevance, 0.0 = pure variety
@@ -106,8 +125,18 @@ def _library_index() -> _Index:
     return _Index.build(load_library())
 
 
-def query_terms(themes: set[Theme]) -> list[str]:
-    return tokenize(" ".join(THEME_TERMS[theme] for theme in sorted(themes)))
+def query_themes(themes: set[Theme], label: MoveLabel | None = None) -> set[Theme]:
+    """The themes to search for; moves that weren't mistakes drop mistake themes."""
+    if label in GOOD_LABELS:
+        themes = (themes - MISTAKE_ONLY_THEMES) or {"other"}
+    return themes
+
+
+def query_terms(themes: set[Theme], label: MoveLabel | None = None) -> list[str]:
+    words = [THEME_TERMS[theme] for theme in sorted(query_themes(themes, label))]
+    if label is not None:
+        words.append(LABEL_TERMS[label])
+    return tokenize(" ".join(words))
 
 
 def retrieve(
@@ -115,10 +144,11 @@ def retrieve(
     k: int = 3,
     recent_ids: Iterable[str] = (),
     passages: tuple[Passage, ...] | None = None,
+    label: MoveLabel | None = None,
 ) -> list[Passage]:
     """The k passages to cite for this position, varied in source and content."""
     themes = position_themes(position)
-    return retrieve_for_themes(themes, k, recent_ids, passages)
+    return retrieve_for_themes(themes, k, recent_ids, passages, label)
 
 
 def retrieve_for_themes(
@@ -126,12 +156,14 @@ def retrieve_for_themes(
     k: int = 3,
     recent_ids: Iterable[str] = (),
     passages: tuple[Passage, ...] | None = None,
+    label: MoveLabel | None = None,
 ) -> list[Passage]:
     if passages is None:
         passages, index = load_library(), _library_index()
     else:
         index = _Index.build(passages)
-    query = query_terms(themes)
+    query = query_terms(themes, label)
+    themes = query_themes(themes, label)  # the theme bonus follows the query
     recent = set(recent_ids)
 
     scores = []

@@ -136,7 +136,7 @@ def coach_move(
     kind = NOTE_KINDS[label]
     position = coaching_input_from_analysis(move.model_dump())
     try:
-        passages = retrieve(position, recent_ids=move.recent_passage_ids)
+        passages = retrieve(position, recent_ids=move.recent_passage_ids, label=label)
     except Exception:  # Coaching still works without passages.
         logger.exception("Passage retrieval failed")
         passages = []
