@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 
 import {
   ANALYZE_STREAM_URL,
@@ -18,6 +18,7 @@ import {
   type CoachingState,
 } from "./coaching";
 import { CoachingPanel } from "./coaching-panel";
+import { API_BASE_URL } from "./config";
 import { formatEvaluation } from "./evaluation";
 import {
   firstMoveToReview,
@@ -132,6 +133,11 @@ function Chessboard({ fen }: { fen: string }) {
 
 export default function Home() {
   const [pgn, setPgn] = useState("");
+
+  // The backend stops when idle; wake it now so the first analysis is fast.
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/health`, { mode: "no-cors" }).catch(() => {});
+  }, []);
   const [positions, setPositions] = useState<CriticalPosition[] | null>(null);
   const [gameMoves, setGameMoves] = useState<CriticalPosition[] | null>(null);
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
