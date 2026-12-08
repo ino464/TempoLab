@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  COACH_URL,
   coachingRequest,
   fetchCoaching,
   formatPuzzleTheme,
@@ -273,4 +274,11 @@ test("sends the mover's rating for puzzle difficulty", () => {
   const body = coachingRequest(position, [], 1834);
   assert.equal(body.player_rating, 1834);
   assert.equal(coachingRequest(position).player_rating, null);
+});
+
+test("talks to the local backend unless NEXT_PUBLIC_API_URL is set", () => {
+  assert.equal(
+    COACH_URL,
+    `${process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8000"}/api/v1/coach`,
+  );
 });
