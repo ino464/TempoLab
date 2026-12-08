@@ -57,7 +57,9 @@ test("fills in the after-move line missing from older saved files", () => {
 
 test("accepts a verified note or a withheld one", () => {
   const ok = {
+    kind: "mistake",
     note,
+    explanation: null,
     issues: [],
     attempts: 1,
     passages: [],
@@ -66,7 +68,9 @@ test("accepts a verified note or a withheld one", () => {
   };
   assert.deepEqual(parseCoachingResponse(ok), ok);
   const withheld = {
+    kind: "mistake",
     note: null,
+    explanation: null,
     issues: [{ code: "unverified_move_in_text", detail: "x" }],
     attempts: 2,
     passages: [],
@@ -217,4 +221,39 @@ test("formats Lichess puzzle themes", () => {
   assert.equal(formatPuzzleTheme("mateIn1"), "Mate in 1");
   assert.equal(formatPuzzleTheme("discoveredAttack"), "Discovered attack");
   assert.equal(formatPuzzleTheme("attackingF2F7"), "Attacking f2 f7");
+});
+
+test("parses an explanation of a good move", () => {
+  const explanation = {
+    headline: "1. e4 takes the center.",
+    idea: "It frees your bishop and queen.",
+    what_next: "After 1... e5 2. Nf3 you attack the pawn.",
+    key_line: ["e7e5", "g1f3"],
+    themes: ["development"],
+    citations: ["G7"],
+  };
+  const result = parseCoachingResponse({
+    kind: "explanation",
+    note: null,
+    explanation,
+    issues: [],
+    attempts: 1,
+  });
+  assert.equal(result.kind, "explanation");
+  assert.deepEqual(result.explanation, explanation);
+  assert.deepEqual(shownIds(result), ["G7"]);
+  assert.throws(() =>
+    parseCoachingResponse({
+      kind: "explanation",
+      explanation: { headline: "x" },
+      issues: [],
+      attempts: 1,
+    }),
+  );
+});
+
+test("older replies without a kind are mistakes", () => {
+  const result = parseCoachingResponse({ note, issues: [], attempts: 1 });
+  assert.equal(result.kind, "mistake");
+  assert.equal(result.explanation, null);
 });

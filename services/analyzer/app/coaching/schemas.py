@@ -95,3 +95,25 @@ class CoachingNote(BaseModel):
         description="IDs of passages (P...) and master games (G...) used. "
         "Must be empty when none are given.",
     )
+
+
+class MoveExplanation(BaseModel):
+    """What the model returns when explaining a move that wasn't a mistake."""
+
+    headline: str = Field(description="One short sentence a player can remember.")
+    idea: str = Field(
+        description="What the played move does and why it works, in plain language."
+    )
+    what_next: str = Field(
+        description="The plan from here, following the engine's line after the move."
+    )
+    key_line: list[str] = Field(
+        description="Moves the explanation relies on, in UCI, starting after the "
+        "played move. Must be a prefix of the engine's line after the move."
+    )
+    themes: list[Theme] = Field(default_factory=list)
+    citations: list[str] = Field(
+        default_factory=list,
+        description="IDs of passages (P...) and master games (G...) used. "
+        "Must be empty when none are given.",
+    )

@@ -8,13 +8,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.analysis import analyze, mistakes
-from app.coaching.coach import coach_position, coaching_input_from_analysis
+from app.coaching.coach import (
+    NoteKind,
+    coach_position,
+    coaching_input_from_analysis,
+    explain_position,
+    note_kind,
+)
 from app.coaching.deepseek import CompleteJSON, DeepSeekClient, DeepSeekError
 from app.coaching.master_games import examples_for
 from app.coaching.puzzles import Puzzle, pick
 from app.coaching.query import position_themes
 from app.coaching.retriever import retrieve
-from app.coaching.schemas import CoachingNote, GameExample, Passage
+from app.coaching.schemas import CoachingNote, GameExample, MoveExplanation, Passage
 from app.pgn import PGNError
 from app.schemas import AnalysisResponse, MoveAnalysis
 
@@ -42,9 +48,15 @@ class CoachingRequest(MoveAnalysis):
 
 
 class CoachingResponse(BaseModel):
-    """A verified note, or no note plus the problems that blocked it."""
+    """A verified note, or no note plus the problems that blocked it.
 
-    note: CoachingNote | None
+    kind says which note was asked for: a mistake note (in `note`) or an
+    explanation of a move that wasn't a mistake (in `explanation`).
+    """
+
+    kind: NoteKind
+    note: CoachingNote | None = None
+    explanation: MoveExplanation | None = None
     issues: list[CoachingIssue]
     attempts: int
     passages: list[Passage] = Field(
@@ -103,7 +115,11 @@ def coach_move(
     move: CoachingRequest,
     complete_json: Annotated[CompleteJSON, Depends(get_complete_json)],
 ):
-    """Coach one critical position from a previous /api/v1/analyze response."""
+    """Coach one move from a previous /api/v1/analyze response.
+
+    Mistakes get a note on what went wrong. Any other move gets an explanation
+    of what it does, backed by masters who played the same move.
+    """
     try:
         board = chess.Board(move.fen_before)
         legal = chess.Move.from_uci(move.move) in board.legal_moves
@@ -112,6 +128,7 @@ def coach_move(
     if not legal:
         raise HTTPException(status_code=400, detail="Move is not legal in fen_before")
 
+    kind = note_kind(move.model_dump())
     position = coaching_input_from_analysis(move.model_dump())
     try:
         passages = retrieve(position, recent_ids=move.recent_passage_ids)
@@ -119,29 +136,37 @@ def coach_move(
         logger.exception("Passage retrieval failed")
         passages = []
     try:
-        games = examples_for(position, recent_ids=move.recent_passage_ids)
+        games = examples_for(
+            position,
+            recent_ids=move.recent_passage_ids,
+            move=position.move_played if kind == "explanation" else None,
+        )
     except Exception:  # Coaching still works without master games.
         logger.exception("Master game lookup failed")
         games = []
     position = position.model_copy(update={"passages": passages, "games": games})
+    puzzles = []
+    if kind == "mistake":  # puzzles train the theme of a mistake
+        try:
+            puzzles = pick(
+                position_themes(position),
+                rating=move.player_rating or 1500,
+                recent_ids=move.recent_passage_ids,
+            )
+        except Exception:  # Coaching still works without puzzles.
+            logger.exception("Puzzle lookup failed")
+    ask = coach_position if kind == "mistake" else explain_position
     try:
-        puzzles = pick(
-            position_themes(position),
-            rating=move.player_rating or 1500,
-            recent_ids=move.recent_passage_ids,
-        )
-    except Exception:  # Coaching still works without puzzles.
-        logger.exception("Puzzle lookup failed")
-        puzzles = []
-    try:
-        result = coach_position(position, complete_json)
+        result = ask(position, complete_json)
     except DeepSeekError as error:
         raise HTTPException(
             status_code=502, detail="Coaching provider failed"
         ) from error
     cited = set(result.note.citations) if result.note else set()
     return {
-        "note": result.note,
+        "kind": kind,
+        "note": result.note if kind == "mistake" else None,
+        "explanation": result.note if kind == "explanation" else None,
         "issues": [vars(issue) for issue in result.issues],
         "attempts": result.attempts,
         "passages": [passage for passage in passages if passage.id in cited],

@@ -12,6 +12,16 @@ export type CoachingNote = {
   citations: string[];
 };
 
+/** An explanation of a move that wasn't a mistake. */
+export type MoveExplanation = {
+  headline: string;
+  idea: string;
+  what_next: string;
+  key_line: string[];
+  themes: string[];
+  citations: string[];
+};
+
 export type CoachingIssue = { code: string; detail: string };
 
 /** A library passage the note cites, so the player can read the source. */
@@ -48,9 +58,15 @@ export const PUZZLES_CREDIT = "Puzzles from the Lichess puzzle database (CC0)";
 export const MASTER_GAMES_CREDIT =
   "Master games from Lumbra's Gigabase (CC BY-NC 4.0)";
 
-/** A verified note, or `note: null` with the issues that blocked it. */
+/**
+ * A verified note on a mistake (`kind: "mistake"`, in `note`) or an
+ * explanation of any other move (`kind: "explanation"`, in `explanation`).
+ * When verification fails both are null and `issues` says why.
+ */
 export type CoachingResponse = {
+  kind: "mistake" | "explanation";
   note: CoachingNote | null;
+  explanation: MoveExplanation | null;
   issues: CoachingIssue[];
   attempts: number;
   passages: CitedPassage[];
@@ -136,6 +152,18 @@ function isNote(value: unknown): value is CoachingNote {
   );
 }
 
+function isExplanation(value: unknown): value is MoveExplanation {
+  return (
+    isObject(value) &&
+    typeof value.headline === "string" &&
+    typeof value.idea === "string" &&
+    typeof value.what_next === "string" &&
+    isStringArray(value.key_line) &&
+    isStringArray(value.themes) &&
+    isStringArray(value.citations)
+  );
+}
+
 function isPassage(value: unknown): value is CitedPassage {
   return (
     isObject(value) &&
@@ -172,7 +200,17 @@ function isPuzzle(value: unknown): value is PracticePuzzle {
 export function parseCoachingResponse(value: unknown): CoachingResponse {
   if (
     !isObject(value) ||
-    !(value.note === null || isNote(value.note)) ||
+    !(
+      value.kind === undefined ||
+      value.kind === "mistake" ||
+      value.kind === "explanation"
+    ) ||
+    !(value.note === null || value.note === undefined || isNote(value.note)) ||
+    !(
+      value.explanation === null ||
+      value.explanation === undefined ||
+      isExplanation(value.explanation)
+    ) ||
     !Array.isArray(value.issues) ||
     !value.issues.every(
       (issue) =>
@@ -192,6 +230,10 @@ export function parseCoachingResponse(value: unknown): CoachingResponse {
   }
   return {
     ...(value as CoachingResponse),
+    kind: (value.kind as CoachingResponse["kind"] | undefined) ?? "mistake",
+    note: (value.note as CoachingNote | null | undefined) ?? null,
+    explanation:
+      (value.explanation as MoveExplanation | null | undefined) ?? null,
     passages: value.passages ?? [],
     games: value.games ?? [],
     puzzles: value.puzzles ?? [],
@@ -202,6 +244,7 @@ export function parseCoachingResponse(value: unknown): CoachingResponse {
 export function shownIds(result: CoachingResponse): string[] {
   return [
     ...(result.note?.citations ?? []),
+    ...(result.explanation?.citations ?? []),
     ...result.puzzles.map((puzzle) => puzzle.id),
   ];
 }

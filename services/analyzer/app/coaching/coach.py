@@ -6,20 +6,28 @@ A note that still fails is not returned, so players never see unverified moves.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
+from app.analysis import mistakes
 from app.coaching.deepseek import CompleteJSON
-from app.coaching.prompt import build_messages
-from app.coaching.schemas import CoachingInput, CoachingNote, Passage
-from app.coaching.verifier import Issue, verify
+from app.coaching.prompt import build_explanation_messages, build_messages
+from app.coaching.schemas import CoachingInput, CoachingNote, MoveExplanation, Passage
+from app.coaching.verifier import Issue, verify, verify_explanation
+
+NoteKind = Literal["mistake", "explanation"]
+
+# A move that loses at least this much (in centipawns) gets a mistake note.
+# Anything smaller is explained instead: there's no real error to point at.
+MISTAKE_THRESHOLD = 50
 
 
 @dataclass
 class CoachingResult:
-    note: CoachingNote | None
+    note: CoachingNote | MoveExplanation | None
     issues: list[Issue] = field(default_factory=list)
     attempts: int = 0
 
@@ -41,17 +49,63 @@ def coaching_input_from_analysis(
     )
 
 
+def note_kind(move: dict[str, Any]) -> NoteKind:
+    """Mistake note or explanation, for one MoveAnalysis dict.
+
+    The engine's own move, or a small loss, is explained. A bigger loss, or a
+    worse forced-mate situation (same rules as the critical positions), is
+    treated as a mistake.
+    """
+    if move["move"] == move["best_move_before"]:
+        return "explanation"
+    if move["centipawn"] is not None:
+        return "mistake" if move["centipawn"] <= -MISTAKE_THRESHOLD else "explanation"
+    return "mistake" if mistakes([move]) else "explanation"
+
+
 def coach_position(
     position: CoachingInput, complete_json: CompleteJSON, max_attempts: int = 2
 ) -> CoachingResult:
-    messages = build_messages(position)
+    """A verified CoachingNote on a mistake."""
+    return _ask(
+        build_messages(position),
+        CoachingNote,
+        verify,
+        position,
+        complete_json,
+        max_attempts,
+    )
+
+
+def explain_position(
+    position: CoachingInput, complete_json: CompleteJSON, max_attempts: int = 2
+) -> CoachingResult:
+    """A verified MoveExplanation on a move that wasn't a mistake."""
+    return _ask(
+        build_explanation_messages(position),
+        MoveExplanation,
+        verify_explanation,
+        position,
+        complete_json,
+        max_attempts,
+    )
+
+
+def _ask[Note: CoachingNote | MoveExplanation](
+    messages: list[dict[str, str]],
+    note_type: type[Note],
+    check: Callable[[Note, CoachingInput], list[Issue]],
+    position: CoachingInput,
+    complete_json: CompleteJSON,
+    max_attempts: int,
+) -> CoachingResult:
     issues: list[Issue] = []
 
     for attempt in range(1, max_attempts + 1):
         reply = complete_json(messages)
         try:
-            note = CoachingNote.model_validate(reply)
-            issues = verify(note, position)
+            note = note_type.model_validate(reply)
+            issues = check(note, position)
         except ValidationError as error:
             note = None
             issues = [
@@ -78,5 +132,5 @@ def _correction_request(issues: list[Issue]) -> str:
         f"{problems}\n"
         "Fix these problems and reply with the full corrected JSON object only. "
         "Only mention moves from the played move, the best line or the "
-        "refutation line."
+        "line after the played move."
     )

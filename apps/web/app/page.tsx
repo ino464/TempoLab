@@ -395,15 +395,14 @@ export default function Home() {
                 : `Change for the moving player: ${selectedPosition.centipawn > 0 ? "+" : ""}${selectedPosition.centipawn} centipawns`}
             </p>
           </div>
-          {selectedIsCritical && (
-            <div>
-              <h3 className="text-lg font-semibold">Coaching</h3>
-              <CoachingPanel
-                state={coaching[selectedPosition.ply]}
-                onRequest={() => requestCoaching(selectedPosition)}
-              />
-            </div>
-          )}
+          <div>
+            <h3 className="text-lg font-semibold">Coaching</h3>
+            <CoachingPanel
+              state={coaching[selectedPosition.ply]}
+              onRequest={() => requestCoaching(selectedPosition)}
+              critical={selectedIsCritical}
+            />
+          </div>
           <details>
             <summary>Analysis details</summary>
             <div className="mt-2 space-y-3">

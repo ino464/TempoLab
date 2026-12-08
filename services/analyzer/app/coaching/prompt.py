@@ -8,32 +8,37 @@ import json
 
 import chess
 
-from app.coaching.schemas import CoachingInput, CoachingNote, GameExample, Passage
+from app.coaching.schemas import (
+    CoachingInput,
+    CoachingNote,
+    GameExample,
+    MoveExplanation,
+    Passage,
+)
 from app.schemas import EngineEvaluation
 
 SYSTEM_PROMPT = """\
 You are a friendly, encouraging chess coach reviewing a student's game.
 Write the way a strong club coach talks: plain words, second person ("you"),
-short sentences, no jargon without a quick explanation. Be honest about the
-mistake without being harsh.
+short sentences, no jargon without a quick explanation.
+{task}
 
 Ground rules:
 - Stockfish's analysis below is the truth. Never contradict it, and never
   calculate your own variations.
 - Only mention moves that appear in the played move, the best line or the
-  refutation line. Do not invent alternatives.
+  line after the played move. Do not invent alternatives.
 - In prose, write moves in SAN. Always put a move number before pawn moves,
   for example "12. e4" or "12... e5".
-- In better_move and key_line, use UCI (for example "d8h4"). better_move must
-  be Stockfish's best move, and key_line must be the start of the best line.
+{uci_rule}
 - Reference passages are teaching texts, some from old books. When one
   supports your explanation, put its ID in citations and explain its idea in
   your own modern words. Never copy moves or old notation from a passage.
   Skip passages that don't fit this position; citing none is fine.
 - Master games are real games where a strong player reached this exact
-  position and played Stockfish's best move. When one helps, cite its ID and
-  mention it as proof, for example "Carlsen chose the same move against Ding
-  in 2020". Use only the names, years and events given. Never invent games or
+  position and {games_rule}.
+  When one helps, cite its ID and mention it as proof, for example
+  "Carlsen chose the same move against Ding in 2020". Use only the names, years and events given. Never invent games or
   players, and don't describe what happened later in the game.
 - Only cite passages and games by the IDs given. If none are given,
   citations must be an empty list.
@@ -43,15 +48,55 @@ Ground rules:
 """
 
 
+MISTAKE_TASK = "Be honest about the mistake without being harsh."
+MISTAKE_UCI_RULE = """\
+- In better_move and key_line, use UCI (for example "d8h4"). better_move must
+  be Stockfish's best move, and key_line must be the start of the best line."""
+
+EXPLAIN_TASK = """\
+This move was not a mistake. Explain what it does and why it works, then
+what the plan is from here. If Stockfish preferred a different move, say so
+briefly and kindly; don't invent problems with the move."""
+EXPLAIN_UCI_RULE = """\
+- In key_line, use UCI (for example "g1f3"). key_line starts after the played
+  move and must be the start of Stockfish's line after the played move."""
+
+
 def build_messages(position: CoachingInput) -> list[dict[str, str]]:
-    schema = json.dumps(CoachingNote.model_json_schema(), indent=2)
+    """Messages asking for a CoachingNote on a mistake."""
+    system = SYSTEM_PROMPT.format(
+        task=MISTAKE_TASK,
+        uci_rule=MISTAKE_UCI_RULE,
+        games_rule="played Stockfish's best move",
+        schema=json.dumps(CoachingNote.model_json_schema(), indent=2),
+    )
     return [
-        {"role": "system", "content": SYSTEM_PROMPT.format(schema=schema)},
+        {"role": "system", "content": system},
         {"role": "user", "content": _position_block(position)},
     ]
 
 
-def _position_block(position: CoachingInput) -> str:
+def build_explanation_messages(position: CoachingInput) -> list[dict[str, str]]:
+    """Messages asking for a MoveExplanation on a move that wasn't a mistake."""
+    system = SYSTEM_PROMPT.format(
+        task=EXPLAIN_TASK,
+        uci_rule=EXPLAIN_UCI_RULE,
+        games_rule="played the same move as the student",
+        schema=json.dumps(MoveExplanation.model_json_schema(), indent=2),
+    )
+    user = _position_block(
+        position, after_label="Stockfish's line after the played move"
+    )
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+
+
+def _position_block(
+    position: CoachingInput,
+    after_label: str = "Refutation after the played move",
+) -> str:
     board = chess.Board(position.fen_before)
     mover = "White" if board.turn == chess.WHITE else "Black"
     played = chess.Move.from_uci(position.move_played)
@@ -79,7 +124,7 @@ def _position_block(position: CoachingInput) -> str:
         f"Best move: {best_san} ({position.best_move or 'none'})",
         f"Best line: {_san_line(board, position.principal_variation)}",
         f"UCI: {' '.join(position.principal_variation) or 'none'}",
-        f"Refutation after the played move: {_san_line(after, position.refutation_line)}",
+        f"{after_label}: {_san_line(after, position.refutation_line)}",
         "",
         "## Reference passages",
         _passages_block(position.passages),

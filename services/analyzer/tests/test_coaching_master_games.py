@@ -146,6 +146,9 @@ class MasterGamesTest(unittest.TestCase):
         self.assertEqual(examples[0].ply, 8)
         self.assertEqual(examples[0].moves[8], "O-O")
 
+        mine = examples_for(position, move="d2d3", db_path=db)
+        self.assertEqual([e.white for e in mine], ["Hikaru Nakamura"])
+
         recent = examples_for(position, recent_ids=[examples[0].id], db_path=db)
         self.assertEqual(recent[0].black, "Liren Ding")
 

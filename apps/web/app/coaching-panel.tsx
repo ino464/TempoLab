@@ -36,10 +36,14 @@ function MasterGame({ game }: { game: CitedGame }) {
 export function CoachingPanel({
   state,
   onRequest,
+  critical = true,
 }: {
   state: CoachingState | undefined;
   onRequest: () => void;
+  /** Critical positions ask for coaching; other moves ask for an explanation. */
+  critical?: boolean;
 }) {
+  const action = critical ? "Get coaching" : "Explain this move";
   if (!state || state.status === "error") {
     return (
       <div className="flex flex-col gap-2">
@@ -48,7 +52,7 @@ export function CoachingPanel({
           onClick={onRequest}
           className="self-start border px-4 py-2"
         >
-          {state ? "Try coaching again" : "Get coaching"}
+          {state ? "Try again" : action}
         </button>
         {state && <p role="alert">{state.message}</p>}
       </div>
@@ -59,7 +63,7 @@ export function CoachingPanel({
     return <p role="status">Your coach is looking at this position...</p>;
   }
 
-  const { note, puzzles } = state.result;
+  const { note, explanation, puzzles } = state.result;
   const practice = puzzles.length > 0 && (
     <div>
       <h4 className="font-semibold">Practice this pattern</h4>
@@ -82,7 +86,19 @@ export function CoachingPanel({
       <p className="mt-1 text-xs">{PUZZLES_CREDIT}</p>
     </div>
   );
-  if (!note) {
+  const sections = note
+    ? [
+        { title: "What went wrong", text: note.what_went_wrong },
+        { title: "A better idea", text: note.better_idea },
+      ]
+    : explanation
+      ? [
+          { title: "What this move does", text: explanation.idea },
+          { title: "What comes next", text: explanation.what_next },
+        ]
+      : null;
+  const shown = note ?? explanation;
+  if (!shown || !sections) {
     return (
       <div className="flex flex-col gap-2">
         <p>
@@ -97,15 +113,13 @@ export function CoachingPanel({
 
   return (
     <div className="flex flex-col gap-2 border p-4">
-      <p className="font-semibold">{note.headline}</p>
-      <div>
-        <h4 className="font-semibold">What went wrong</h4>
-        <p>{note.what_went_wrong}</p>
-      </div>
-      <div>
-        <h4 className="font-semibold">A better idea</h4>
-        <p>{note.better_idea}</p>
-      </div>
+      <p className="font-semibold">{shown.headline}</p>
+      {sections.map((section) => (
+        <div key={section.title}>
+          <h4 className="font-semibold">{section.title}</h4>
+          <p>{section.text}</p>
+        </div>
+      ))}
       {state.result.passages.length > 0 && (
         <div>
           <h4 className="font-semibold">Sources</h4>
@@ -123,7 +137,11 @@ export function CoachingPanel({
       )}
       {state.result.games.length > 0 && (
         <div>
-          <h4 className="font-semibold">Masters who found the better move</h4>
+          <h4 className="font-semibold">
+            {note
+              ? "Masters who found the better move"
+              : "Masters who played this move too"}
+          </h4>
           <ul className="mt-1 space-y-2 text-sm">
             {state.result.games.map((game) => (
               <MasterGame key={game.id} game={game} />
@@ -133,9 +151,9 @@ export function CoachingPanel({
         </div>
       )}
       {practice}
-      {note.themes.length > 0 && (
+      {shown.themes.length > 0 && (
         <p className="text-sm">
-          Themes: {note.themes.map(formatTheme).join(", ")}
+          Themes: {shown.themes.map(formatTheme).join(", ")}
         </p>
       )}
     </div>

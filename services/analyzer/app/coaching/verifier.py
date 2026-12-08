@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import chess
 
-from app.coaching.schemas import CoachingInput, CoachingNote
+from app.coaching.schemas import CoachingInput, CoachingNote, MoveExplanation
 
 # SAN moves that can't be confused with a plain square name: piece moves,
 # captures, castling and promotions. Bare pawn pushes ("e4") are only matched
@@ -53,7 +53,34 @@ def verify(note: CoachingNote, position: CoachingInput) -> list[Issue]:
             )
 
     issues.extend(_check_key_line(board, note.key_line, position.principal_variation))
+    issues.extend(
+        _check_text(note, position, ("headline", "what_went_wrong", "better_idea"))
+    )
+    return issues
 
+
+def verify_explanation(note: MoveExplanation, position: CoachingInput) -> list[Issue]:
+    """Check a note on a move that wasn't a mistake.
+
+    Its key line starts after the played move, so it must follow Stockfish's
+    line from the position after it.
+    """
+    board = chess.Board(position.fen_before)
+    if not _is_legal(board, position.move_played):
+        return [Issue("illegal_played_move", position.move_played)]
+    board.push_uci(position.move_played)
+    issues = _check_key_line(board, note.key_line, position.refutation_line)
+    issues.extend(_check_text(note, position, ("headline", "idea", "what_next")))
+    return issues
+
+
+def _check_text(
+    note: CoachingNote | MoveExplanation,
+    position: CoachingInput,
+    fields: tuple[str, ...],
+) -> list[Issue]:
+    """Citations must be known, and moves in the prose must come from the engine."""
+    issues: list[Issue] = []
     known_ids = {passage.id for passage in position.passages}
     known_ids |= {game.id for game in position.games}
     for citation in note.citations:
@@ -61,7 +88,7 @@ def verify(note: CoachingNote, position: CoachingInput) -> list[Issue]:
             issues.append(Issue("unknown_citation", citation))
 
     allowed = _allowed_san(position)
-    for field in ("headline", "what_went_wrong", "better_idea"):
+    for field in fields:
         text = getattr(note, field)
         for san in _mentioned_san(text):
             if san not in allowed:

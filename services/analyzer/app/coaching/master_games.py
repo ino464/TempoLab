@@ -275,20 +275,23 @@ def examples_for(
     limit: int = 2,
     recent_ids: Iterable[str] = (),
     db_path: Path = DB_PATH,
+    move: str | None = None,
 ) -> list[GameExample]:
-    """Master games where the player chose Stockfish's best move here.
+    """Master games where the player chose the given move here.
 
-    Only those games are used, so every game backs up the engine's advice
-    and the move it shows is one the verifier already allows. Games the
-    player saw recently go to the back of the queue.
+    The move defaults to Stockfish's best move, so every game backs up the
+    engine's advice. When explaining a good move, pass the played move to find
+    masters who played it too. Either way the move is one the verifier
+    already allows. Games the player saw recently go to the back of the queue.
     """
-    if position.best_move is None:
+    move = move or position.best_move
+    if move is None:
         return []
     recent = set(recent_ids)
     games = [
         game
         for game in lookup(position.fen_before, db_path=db_path)
-        if game.next_move == position.best_move
+        if game.next_move == move
     ]
     games.sort(key=lambda game: game.id in recent)  # stable: keeps Elo order
     picked: list[MasterGame] = []

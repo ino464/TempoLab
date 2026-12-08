@@ -173,6 +173,37 @@ class CoachingAPITests(unittest.TestCase):
             body = self.client.post("/api/v1/coach", json=MOVE).json()
         self.assertEqual((body["puzzles"], body["note"]["better_move"]), ([], "d8h4"))
 
+    def test_a_good_move_gets_an_explanation(self):
+        good = {**MOVE, "move": "d8h4"}  # the engine's move
+        explanation = {
+            "headline": "2... Qh4# ends the game at once.",
+            "idea": "White's pawn moves left the king open on the diagonal.",
+            "what_next": "Nothing: it's checkmate.",
+            "key_line": [],
+            "themes": ["missed_mate"],
+            "citations": [],
+        }
+        seen = {}
+
+        def explain(messages):
+            seen["system"] = messages[0]["content"]
+            return explanation
+
+        self.use(explain)
+        body = self.client.post("/api/v1/coach", json=good).json()
+        self.assertEqual(body["kind"], "explanation")
+        self.assertIsNone(body["note"])
+        self.assertEqual(body["explanation"]["headline"], explanation["headline"])
+        self.assertIn("This move was not a mistake", seen["system"])
+        self.assertEqual(self.examples_for.call_args.kwargs["move"], "d8h4")
+        self.pick.assert_not_called()
+
+    def test_a_mistake_is_marked_as_one(self):
+        self.use(lambda messages: NOTE)
+        body = self.client.post("/api/v1/coach", json=MOVE).json()
+        self.assertEqual((body["kind"], body["explanation"]), ("mistake", None))
+        self.assertIsNone(self.examples_for.call_args.kwargs["move"])
+
     def test_withheld_note_reports_issues(self):
         self.use(lambda messages: {**NOTE, "better_move": "g8f6"})
         body = self.client.post("/api/v1/coach", json=MOVE).json()

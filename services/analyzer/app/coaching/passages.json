@@ -3,129 +3,90 @@
     "id": "P1",
     "text": "Before every move, look at checks, captures and threats, for both sides.",
     "source": "TempoLab notes",
-    "themes": [
-      "tactics",
-      "missed_mate",
-      "allowed_mate"
-    ]
+    "themes": ["tactics", "missed_mate", "allowed_mate"]
   },
   {
     "id": "P2",
     "text": "In the opening, bring out a new piece with each move. Moving the same piece twice or grabbing pawns lets your opponent get ahead in development.",
     "source": "TempoLab notes",
-    "themes": [
-      "development"
-    ]
+    "themes": ["development"]
   },
   {
     "id": "P3",
     "text": "Every pawn move is permanent and leaves squares it can no longer guard. Before pushing a pawn, ask which squares it gives up.",
     "source": "TempoLab notes",
-    "themes": [
-      "pawn_structure"
-    ]
+    "themes": ["pawn_structure"]
   },
   {
     "id": "P4",
     "text": "In the endgame, your king becomes a fighting piece. Once the queens are off, bring it toward the center where it can support your pawns.",
     "source": "TempoLab notes",
-    "themes": [
-      "endgame_technique"
-    ]
+    "themes": ["endgame_technique"]
   },
   {
     "id": "P5",
     "text": "A passed pawn gets more dangerous the closer it gets to promoting. Stop it early by putting a piece directly in front of it.",
     "source": "TempoLab notes",
-    "themes": [
-      "endgame_technique",
-      "pawn_structure"
-    ]
+    "themes": ["endgame_technique", "pawn_structure"]
   },
   {
     "id": "P6",
     "text": "A fork is one piece attacking two things at once. Knights are the best forkers, so check every square an enemy knight can jump to next.",
     "source": "TempoLab notes",
-    "themes": [
-      "tactics"
-    ]
+    "themes": ["tactics"]
   },
   {
     "id": "P7",
     "text": "A pinned piece can't move without exposing something more valuable behind it. Don't count a pinned piece as a defender.",
     "source": "TempoLab notes",
-    "themes": [
-      "tactics",
-      "hanging_piece"
-    ]
+    "themes": ["tactics", "hanging_piece"]
   },
   {
     "id": "P8",
     "text": "A skewer is a pin in reverse: the valuable piece is in front, and when it moves, the piece behind falls. Keep your king and queen off the same line.",
     "source": "TempoLab notes",
-    "themes": [
-      "tactics"
-    ]
+    "themes": ["tactics"]
   },
   {
     "id": "P9",
     "text": "After every opponent move, ask: is anything of mine undefended now? A piece with no defenders can be taken for free.",
     "source": "TempoLab notes",
-    "themes": [
-      "hanging_piece"
-    ]
+    "themes": ["hanging_piece"]
   },
   {
     "id": "P10",
     "text": "When an enemy piece looks free, check why it was left there before taking. If taking walks into a check, fork or mate, it's bait.",
     "source": "TempoLab notes",
-    "themes": [
-      "hanging_piece",
-      "tactics"
-    ]
+    "themes": ["hanging_piece", "tactics"]
   },
   {
     "id": "P11",
     "text": "Castle early, usually within the first ten moves. A king left in the center gets caught when the position opens up.",
     "source": "TempoLab notes",
-    "themes": [
-      "king_safety",
-      "development"
-    ]
+    "themes": ["king_safety", "development"]
   },
   {
     "id": "P12",
     "text": "Leave the pawns in front of your castled king where they are. Each push opens a door your opponent's pieces can walk through.",
     "source": "TempoLab notes",
-    "themes": [
-      "king_safety",
-      "pawn_structure"
-    ]
+    "themes": ["king_safety", "pawn_structure"]
   },
   {
     "id": "P13",
     "text": "Rooks belong on open files, where no pawns block them. A rook stuck behind its own pawns is barely playing.",
     "source": "TempoLab notes",
-    "themes": [
-      "piece_activity"
-    ]
+    "themes": ["piece_activity"]
   },
   {
     "id": "P14",
     "text": "Put your knights on squares enemy pawns can't attack. A knight that can't be kicked away is worth more than a bishop with no targets.",
     "source": "TempoLab notes",
-    "themes": [
-      "piece_activity"
-    ]
+    "themes": ["piece_activity"]
   },
   {
     "id": "P15",
     "text": "If your king is castled behind three unmoved pawns, a rook or queen landing on your back rank can mate. Give your king an escape square before that happens.",
     "source": "TempoLab notes",
-    "themes": [
-      "allowed_mate",
-      "missed_mate",
-      "king_safety"
-    ]
+    "themes": ["allowed_mate", "missed_mate", "king_safety"]
   }
 ]
