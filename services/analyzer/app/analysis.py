@@ -1,7 +1,7 @@
 import chess
 
 from app.classify import classify
-from app.engine import analyze_position
+from app.engine import StockfishSession, analyze_position
 from app.pgn import parse_pgn
 
 
@@ -10,47 +10,64 @@ def analyze(pgn_text):
 
 
 def analyze_positions(positions):
-    """Run Stockfish on each parsed move in order, yielding one at a time."""
-    for position in positions:
-        board = chess.Board(position["fen_before"])
-        before_analysis = analyze_position(position["fen_before"])
-        after_analysis = analyze_position(position["fen_after"])
-        before_cp = before_analysis["evaluation"]["centipawns"]
-        after_cp = after_analysis["evaluation"]["centipawns"]
+    """Run Stockfish on each parsed move in order, yielding one at a time.
 
-        if before_cp is None or after_cp is None:
-            centipawns_difference = None
-            centipawns_change = None
-
-        else:
-            centipawns_difference = after_cp - before_cp
-            if board.turn == chess.WHITE:
-                centipawns_change = centipawns_difference
+    One engine is reused for the whole game, and each position is searched
+    once: a move's "after" position is the next move's "before" position.
+    """
+    with StockfishSession() as session:
+        previous = None  # (fen, analysis) of the last "after" position
+        for position in positions:
+            if previous and previous[0] == position["fen_before"]:
+                before_analysis = previous[1]
             else:
-                centipawns_change = -centipawns_difference
+                before_analysis = analyze_position(
+                    position["fen_before"], session=session
+                )
+            after_analysis = analyze_position(position["fen_after"], session=session)
+            previous = (position["fen_after"], after_analysis)
+            yield _evaluate_move(position, before_analysis, after_analysis)
 
-        evaluation = {
-            "centipawn": centipawns_change,
-            "ply": position["ply"],
-            "move": position["move"],
-            "fen_before": position["fen_before"],
-            "fen_after": position["fen_after"],
-            "best_move_before": before_analysis["best_move"],
-            "principal_variation_before": before_analysis["principal_variation"],
-            "evaluation_before": before_analysis["evaluation"],
-            "provenance_before": before_analysis["provenance"],
-            "best_move_after": after_analysis["best_move"],
-            "principal_variation_after": after_analysis["principal_variation"],
-            "evaluation_after": after_analysis["evaluation"],
-            "provenance_after": after_analysis["provenance"],
-            "second_best_move_before": before_analysis.get("second_best_move"),
-            "second_principal_variation_before": before_analysis.get(
-                "second_principal_variation", []
-            ),
-            "second_evaluation_before": before_analysis.get("second_evaluation"),
-        }
-        evaluation["classification"] = classify(evaluation)
-        yield evaluation
+
+def _evaluate_move(position, before_analysis, after_analysis):
+    """Compare the positions before and after a move, and label the move."""
+    board = chess.Board(position["fen_before"])
+    before_cp = before_analysis["evaluation"]["centipawns"]
+    after_cp = after_analysis["evaluation"]["centipawns"]
+
+    if before_cp is None or after_cp is None:
+        centipawns_difference = None
+        centipawns_change = None
+
+    else:
+        centipawns_difference = after_cp - before_cp
+        if board.turn == chess.WHITE:
+            centipawns_change = centipawns_difference
+        else:
+            centipawns_change = -centipawns_difference
+
+    evaluation = {
+        "centipawn": centipawns_change,
+        "ply": position["ply"],
+        "move": position["move"],
+        "fen_before": position["fen_before"],
+        "fen_after": position["fen_after"],
+        "best_move_before": before_analysis["best_move"],
+        "principal_variation_before": before_analysis["principal_variation"],
+        "evaluation_before": before_analysis["evaluation"],
+        "provenance_before": before_analysis["provenance"],
+        "best_move_after": after_analysis["best_move"],
+        "principal_variation_after": after_analysis["principal_variation"],
+        "evaluation_after": after_analysis["evaluation"],
+        "provenance_after": after_analysis["provenance"],
+        "second_best_move_before": before_analysis.get("second_best_move"),
+        "second_principal_variation_before": before_analysis.get(
+            "second_principal_variation", []
+        ),
+        "second_evaluation_before": before_analysis.get("second_evaluation"),
+    }
+    evaluation["classification"] = classify(evaluation)
+    return evaluation
 
 
 def mistakes(analysis):

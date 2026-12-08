@@ -41,18 +41,19 @@ class MistakesTests(unittest.TestCase):
                 },
             }
 
+        # Each position is searched once: a move's "after" is the next "before".
         scores = [
             response(27),
             response(-74),
-            response(-74),
             response(-68),
-            response(-68),
-            response(None, -1),
             response(None, -1),
             response(None, 0),
         ]
-        with patch("app.analysis.analyze_position", side_effect=scores):
+        with patch("app.analysis.analyze_position", side_effect=scores) as engine:
             results = analyze("1. f3 e5 2. g4 Qh4# 0-1")
+        self.assertEqual(engine.call_count, 5)
+        sessions = {call.kwargs["session"] for call in engine.call_args_list}
+        self.assertEqual(len(sessions), 1)
 
         ranked = mistakes(results)
         self.assertEqual([move["move"] for move in ranked], ["g2g4", "f2f3", "e7e5"])

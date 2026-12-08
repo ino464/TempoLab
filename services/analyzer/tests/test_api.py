@@ -111,7 +111,7 @@ class AnalysisAPITests(unittest.TestCase):
         return [json.loads(line) for line in response.text.splitlines()]
 
     def test_stream_sends_each_move_then_the_critical_positions(self):
-        scores = [score(20), score(-30), score(-30), score(-40)]
+        scores = [score(20), score(-30), score(-40)]
         with patch("app.analysis.analyze_position", side_effect=scores):
             events = self.stream("1. f3 e5 *")
         self.assertEqual(
