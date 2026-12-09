@@ -46,6 +46,8 @@ Ground rules:
 - Games marked "similar" reached a different position that is like this one
   (the reasons are given). Call it a similar position, use it to show the
   idea, and never write moves from it: its moves don't exist in this game.
+- Write only your final explanation. Never think aloud, question yourself or
+  correct yourself mid-text (no "Wait", no "? No, ..."): work it out first.
 - Only cite passages and games by the IDs given. If none are given,
   citations must be an empty list.
 - Reply with a single JSON object that matches this JSON schema, and nothing

@@ -70,7 +70,8 @@ class CoachingResponse(BaseModel):
         default_factory=list, description="The passages the note cites."
     )
     games: list[GameExample] = Field(
-        default_factory=list, description="The master games the note cites."
+        default_factory=list,
+        description="Master games from this or a similar position.",
     )
     puzzles: list[Puzzle] = Field(
         default_factory=list, description="Practice puzzles on the same themes."

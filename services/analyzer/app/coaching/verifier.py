@@ -28,6 +28,9 @@ _SAN_PATTERN = re.compile(
 
 
 _GAME_ID = re.compile(r"\bG\d+\b")
+# Signs the model left its reasoning in the text: "Wait, actually..." or
+# "pinned by the bishop on f8? No, ...".
+_THINKING_ALOUD = re.compile(r"\b(Wait|Hmm)\b[,.!]|\?\s+(No|Wait)\b")
 
 
 @dataclass(frozen=True)
@@ -90,6 +93,8 @@ def _check_text(
     allowed = _allowed_san(position)
     for field in fields:
         text = getattr(note, field)
+        if _THINKING_ALOUD.search(text):
+            issues.append(Issue("thinking_aloud", field))
         for san in _mentioned_san(text):
             if san not in allowed:
                 issues.append(Issue("unverified_move_in_text", f"{field}: {san}"))

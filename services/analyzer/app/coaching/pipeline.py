@@ -5,7 +5,8 @@ Steps, in order:
 2. Gather evidence, all picked by code: passages for the position's themes and
    label, master games, and practice puzzles for blunders and mistakes.
 3. Ask DeepSeek with the label's preset, verify the reply, retry once.
-4. Keep only the passages and games the note actually cites.
+4. Keep only the passages the note cites. Master games are all shown: they
+   were matched by code, so they're evidence whether or not the note names them.
 
 Evidence is optional: if a lookup fails, coaching goes ahead without it.
 The HTTP layer (app.main) only checks the request and maps errors.
@@ -60,7 +61,7 @@ class CoachingOutcome:
     issues: list[Issue]
     attempts: int
     passages: list[Passage]  # only the cited ones
-    games: list[GameExample]  # only the cited ones
+    games: list[GameExample]  # all found, cited or not
     puzzles: list[Puzzle]
 
 
@@ -135,6 +136,6 @@ def run_coaching(
         issues=result.issues,
         attempts=result.attempts,
         passages=[p for p in evidence.passages if p.id in cited],
-        games=[g for g in evidence.games if g.id in cited],
+        games=evidence.games,
         puzzles=evidence.puzzles,
     )
