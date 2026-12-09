@@ -29,7 +29,10 @@ export type CoachingIssue = { code: string; detail: string };
 /** A library passage the note cites, so the player can read the source. */
 export type CitedPassage = { id: string; text: string; source: string | null };
 
-/** A master game that reached the same position and played the engine's move. */
+/**
+ * A master game: either one that reached this exact position (in the opening)
+ * or one from a similar position later on, with the reasons it matched.
+ */
 export type CitedGame = {
   id: string;
   white: string;
@@ -42,6 +45,12 @@ export type CitedGame = {
   next_move: string;
   ply: number;
   moves: string[];
+  /** "exact": the same position. "similar": a position like it. */
+  match: "exact" | "similar";
+  /** 0 to 1, only for similar positions. */
+  similarity: number | null;
+  /** Why a similar position matched, e.g. "Same material (R+2P vs R+P)". */
+  reasons: string[];
 };
 
 /** A Lichess puzzle that trains the same theme as the mistake. */
@@ -88,6 +97,7 @@ export function coachingRequest(
   position: CriticalPosition,
   recentPassageIds: string[] = [],
   playerRating: number | null = null,
+  eco: string | null = null,
 ) {
   return {
     ...position,
@@ -95,6 +105,7 @@ export function coachingRequest(
     principal_variation_after: position.principal_variation_after ?? [],
     recent_passage_ids: recentPassageIds,
     player_rating: playerRating,
+    eco,
   };
 }
 
@@ -107,6 +118,12 @@ export function playerRatings(pgn: string): PlayerRatings {
     return match ? Number(match[1]) : null;
   };
   return { white: rating("WhiteElo"), black: rating("BlackElo") };
+}
+
+/** The opening code from the PGN's ECO header, e.g. "C88"; null if missing. */
+export function openingCode(pgn: string): string | null {
+  const match = /\[ECO\s+"([A-E]\d\d)"\]/.exec(pgn);
+  return match ? match[1] : null;
 }
 
 /** The rating of whoever played this move (odd plies are White's). */
@@ -204,8 +221,25 @@ function isGame(value: unknown): value is CitedGame {
     typeof value.white_elo === "number" &&
     typeof value.black_elo === "number" &&
     typeof value.ply === "number" &&
-    isStringArray(value.moves)
+    isStringArray(value.moves) &&
+    (value.match === undefined ||
+      value.match === "exact" ||
+      value.match === "similar") &&
+    (value.similarity === undefined ||
+      value.similarity === null ||
+      typeof value.similarity === "number") &&
+    (value.reasons === undefined || isStringArray(value.reasons))
   );
+}
+
+/** Older backends only sent exact matches, without match details. */
+function withMatch(game: CitedGame): CitedGame {
+  return {
+    ...game,
+    match: game.match ?? "exact",
+    similarity: game.similarity ?? null,
+    reasons: game.reasons ?? [],
+  };
 }
 
 function isPuzzle(value: unknown): value is PracticePuzzle {
@@ -258,7 +292,7 @@ export function parseCoachingResponse(value: unknown): CoachingResponse {
     explanation:
       (value.explanation as MoveExplanation | null | undefined) ?? null,
     passages: value.passages ?? [],
-    games: value.games ?? [],
+    games: ((value.games ?? []) as CitedGame[]).map(withMatch),
     puzzles: value.puzzles ?? [],
   };
 }
@@ -284,6 +318,7 @@ export async function fetchCoaching(
   fetchImpl: typeof fetch = fetch,
   recentPassageIds: string[] = [],
   playerRating: number | null = null,
+  eco: string | null = null,
 ): Promise<CoachingResponse> {
   let response: Response;
   try {
@@ -291,7 +326,7 @@ export async function fetchCoaching(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
-        coachingRequest(position, recentPassageIds, playerRating),
+        coachingRequest(position, recentPassageIds, playerRating, eco),
       ),
     });
   } catch {

@@ -12,6 +12,7 @@ import {
   numberedMoves,
   parseCoachingResponse,
   playerRatings,
+  openingCode,
   rememberPassages,
   shownIds,
   saveRecentPassages,
@@ -171,7 +172,9 @@ const game = {
 
 test("parses cited master games and tolerates older replies without them", () => {
   const reply = { note, issues: [], attempts: 1, passages: [], games: [game] };
-  assert.deepEqual(parseCoachingResponse(reply).games, [game]);
+  assert.deepEqual(parseCoachingResponse(reply).games, [
+    { ...game, match: "exact", similarity: null, reasons: [] },
+  ]);
   const older = parseCoachingResponse({ note, issues: [], attempts: 1 });
   assert.deepEqual(older.games, []);
   assert.throws(() =>
@@ -294,4 +297,29 @@ test("shows the backend's message when coaching is rate limited", async () => {
   );
   const bare = async () => new Response("oops", { status: 429 });
   await assert.rejects(fetchCoaching(position, bare), /coaching limit/);
+});
+
+test("parses similar-position games with their reasons", () => {
+  const similar = {
+    ...game,
+    match: "similar",
+    similarity: 0.72,
+    reasons: ["Same material (R+2P vs R+P)", "Similar pawn structure"],
+  };
+  const reply = { note, issues: [], attempts: 1, games: [similar] };
+  assert.deepEqual(parseCoachingResponse(reply).games, [similar]);
+  assert.throws(() =>
+    parseCoachingResponse({ ...reply, games: [{ ...similar, match: "close" }] }),
+  );
+  assert.throws(() =>
+    parseCoachingResponse({ ...reply, games: [{ ...similar, reasons: "x" }] }),
+  );
+});
+
+test("sends the opening code from the ECO header", () => {
+  assert.equal(openingCode('[ECO "C88"]\n\n1. e4 e5 *'), "C88");
+  assert.equal(openingCode('[ECO "?"]\n\n1. e4 *'), null);
+  assert.equal(openingCode("1. e4 *"), null);
+  assert.equal(coachingRequest(position, [], null, "B12").eco, "B12");
+  assert.equal(coachingRequest(position).eco, null);
 });

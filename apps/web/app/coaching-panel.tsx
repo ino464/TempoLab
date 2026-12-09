@@ -16,6 +16,22 @@ function MasterGame({ game }: { game: CitedGame }) {
       <p className="text-xs text-neutral-500">
         {game.event}, {game.year} · {game.result}
       </p>
+      {game.match === "similar" && (
+        <div className="mt-2">
+          <p className="inline-block bg-neutral-100 px-1.5 py-0.5 text-xs font-medium text-neutral-700">
+            Similar position
+            {game.similarity !== null &&
+              ` · ${Math.round(game.similarity * 100)}% match`}
+          </p>
+          {game.reasons.length > 0 && (
+            <ul className="mt-1 list-disc pl-4 text-xs text-neutral-600">
+              {game.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <details className="mt-1">
         <summary className="cursor-pointer text-sm text-neutral-700 underline-offset-2 hover:underline">
           Show the game
