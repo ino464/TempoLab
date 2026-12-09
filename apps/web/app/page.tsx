@@ -63,7 +63,7 @@ const pieces: Record<string, string> = {
   p: "♟",
 };
 
-const CARD = "rounded-xl border border-neutral-200 bg-white p-5";
+const CARD = " border border-neutral-200 bg-white p-5";
 
 type Tab = "moves" | "board";
 
@@ -93,7 +93,7 @@ function LabelPill({
   return (
     <span
       title={style.name}
-      className={`inline-block rounded px-1.5 py-0.5 text-[11px] leading-none font-semibold ${style.pillClassName}`}
+      className={`inline-block px-1.5 py-0.5 text-[11px] leading-none font-semibold ${style.pillClassName}`}
     >
       <span aria-hidden="true">{text}</span>
       <span className="sr-only">{style.name}</span>
@@ -192,7 +192,7 @@ function Chessboard({ fen, marks }: { fen: string; marks?: BoardMarks }) {
     <div
       role="img"
       aria-label={`Chessboard, White at the bottom. Position: ${fen}`}
-      className="relative grid aspect-square w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-md"
+      className="relative grid aspect-square w-full grid-cols-8 grid-rows-8 overflow-hidden"
     >
       {squares.map((piece, index) => {
         const row = Math.floor(index / 8);
@@ -257,7 +257,7 @@ function EvalBar({ position }: { position: CriticalPosition }) {
           {score}
         </span>
       </div>
-      <div className="relative w-5 overflow-hidden rounded bg-neutral-900">
+      <div className="relative w-5 overflow-hidden bg-neutral-900">
         <div
           className="absolute inset-x-0 bottom-0 bg-white shadow-[inset_0_0_0_1px_#e5e7eb] transition-[height] duration-500 ease-out"
           style={{ height: `${white}%` }}
@@ -297,7 +297,7 @@ function MoveCarousel({
                 ref={active ? selected : undefined}
                 onClick={() => onSelect(position.ply)}
                 aria-pressed={active}
-                className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs whitespace-nowrap ${active ? "border-amber-400 bg-amber-50 font-semibold" : "border-neutral-200 bg-white hover:border-neutral-400"}`}
+                className={`flex items-center gap-1 border px-2 py-1 text-xs whitespace-nowrap ${active ? "border-amber-400 bg-amber-50 font-semibold" : "border-neutral-200 bg-white hover:border-neutral-400"}`}
               >
                 <span className="text-neutral-500">
                   {moveNumberOf(position.ply)}
@@ -336,7 +336,7 @@ function PlayerSummary({
             <li key={side} className="flex flex-wrap items-center gap-3 py-3">
               <span
                 aria-hidden="true"
-                className={`h-8 w-8 rounded border border-neutral-200 ${side === "white" ? "bg-neutral-50" : "bg-neutral-900"}`}
+                className={`h-8 w-8 border border-neutral-200 ${side === "white" ? "bg-neutral-50" : "bg-neutral-900"}`}
               />
               <div className="mr-auto">
                 <p className="font-medium">{info[side].name}</p>
@@ -349,7 +349,7 @@ function PlayerSummary({
                 {[...MOVE_LABELS].reverse().map((label) => (
                   <span
                     key={label}
-                    className={`rounded px-1.5 py-1 text-xs font-semibold ${LABEL_STYLES[label].pillClassName}`}
+                    className={` px-1.5 py-1 text-xs font-semibold ${LABEL_STYLES[label].pillClassName}`}
                   >
                     {counts[label]} {LABEL_STYLES[label].symbol || "Good"}
                     <span className="sr-only"> {LABEL_STYLES[label].name}</span>
@@ -387,7 +387,7 @@ function MoveList({
         type="button"
         onClick={() => onSelect(position.ply)}
         aria-pressed={selectedPly === position.ply}
-        className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${selectedPly === position.ply ? "bg-amber-50 font-semibold" : "hover:bg-neutral-50"}`}
+        className={`flex w-full items-center gap-2 px-2 py-1.5 text-left ${selectedPly === position.ply ? "bg-amber-50 font-semibold" : "hover:bg-neutral-50"}`}
       >
         <span className="font-mono">{sanOf(position)}</span>
         <LabelPill label={labelOf(position)} />
@@ -647,7 +647,7 @@ export default function Home() {
           <h2 id="input-title" className="font-semibold">
             Game input
           </h2>
-          <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500">
+          <span className="bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500">
             PGN
           </span>
         </div>
@@ -664,14 +664,14 @@ export default function Home() {
           placeholder="Paste a PGN"
           rows={gameMoves ? 3 : 6}
           disabled={loading}
-          className="mt-3 w-full resize-y rounded-md border border-neutral-200 bg-neutral-50 p-3 font-mono text-sm outline-none focus:border-neutral-400"
+          className="mt-3 w-full resize-y border border-neutral-200 bg-neutral-50 p-3 font-mono text-sm outline-none focus:border-neutral-400"
         />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void analyze(pgn)}
             disabled={loading || !pgn.trim()}
-            className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+            className="bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
           >
             {loading ? "Analyzing..." : "Analyze game"}
           </button>
@@ -679,7 +679,7 @@ export default function Home() {
             type="button"
             onClick={tryExample}
             disabled={loading}
-            className="rounded-md border border-neutral-200 px-4 py-2 text-sm font-medium hover:border-neutral-400 disabled:opacity-50"
+            className="border border-neutral-200 px-4 py-2 text-sm font-medium hover:border-neutral-400 disabled:opacity-50"
           >
             Try an example game
           </button>
@@ -727,7 +727,7 @@ export default function Home() {
             </p>
             <p className="text-neutral-500 tabular-nums">{percent}%</p>
           </div>
-          <div className="mt-2 h-1 overflow-hidden rounded bg-neutral-100">
+          <div className="mt-2 h-1 overflow-hidden bg-neutral-100">
             <div
               className="h-full bg-amber-500 transition-[width] duration-300"
               style={{ width: `${percent}%` }}
@@ -738,7 +738,7 @@ export default function Home() {
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
           {error}
         </p>
@@ -749,7 +749,7 @@ export default function Home() {
           <div
             role="tablist"
             aria-label="Analysis views"
-            className="flex gap-1 self-start rounded-lg bg-neutral-200/60 p-1"
+            className="flex gap-1 self-start bg-neutral-200/60 p-1"
           >
             {(["moves", "board"] as const).map((name) => (
               <button
@@ -758,7 +758,7 @@ export default function Home() {
                 role="tab"
                 aria-selected={tab === name}
                 onClick={() => setTab(name)}
-                className={`rounded-md px-4 py-1.5 text-sm font-medium capitalize ${tab === name ? "bg-white shadow-sm" : "text-neutral-600 hover:text-neutral-900"}`}
+                className={` px-4 py-1.5 text-sm font-medium capitalize ${tab === name ? "bg-white shadow-sm" : "text-neutral-600 hover:text-neutral-900"}`}
               >
                 {name}
               </button>
@@ -828,7 +828,7 @@ export default function Home() {
                     onClick={() => stepMove(-1)}
                     disabled={selectedIndex <= 0}
                     aria-label="Previous move"
-                    className="rounded-md border border-neutral-200 px-5 py-2 text-lg leading-none hover:border-neutral-400 disabled:opacity-40"
+                    className="border border-neutral-200 px-5 py-2 text-lg leading-none hover:border-neutral-400 disabled:opacity-40"
                   >
                     ‹
                   </button>
@@ -837,7 +837,7 @@ export default function Home() {
                     onClick={() => stepMove(1)}
                     disabled={selectedIndex >= gameMoves.length - 1}
                     aria-label="Next move"
-                    className="rounded-md border border-neutral-200 px-5 py-2 text-lg leading-none hover:border-neutral-400 disabled:opacity-40"
+                    className="border border-neutral-200 px-5 py-2 text-lg leading-none hover:border-neutral-400 disabled:opacity-40"
                   >
                     ›
                   </button>
@@ -856,7 +856,7 @@ export default function Home() {
                             setReplayIndex((index) => Math.max(0, index - 1))
                           }
                           disabled={replayIndex === 0}
-                          className="rounded border border-neutral-200 px-2 py-1 disabled:opacity-40"
+                          className="border border-neutral-200 px-2 py-1 disabled:opacity-40"
                         >
                           ‹ Previous
                         </button>
@@ -868,20 +868,20 @@ export default function Home() {
                             )
                           }
                           disabled={replayIndex >= replay.moves.length}
-                          className="rounded border border-neutral-200 px-2 py-1 disabled:opacity-40"
+                          className="border border-neutral-200 px-2 py-1 disabled:opacity-40"
                         >
                           Next ›
                         </button>
                       </div>
                     </div>
-                    <p className="mt-2 rounded-md bg-neutral-50 px-3 py-2 font-mono text-sm break-words">
+                    <p className="mt-2 bg-neutral-50 px-3 py-2 font-mono text-sm break-words">
                       {replay.moves.length > 0
                         ? replay.moves.map((move, index) => (
                             <span
                               key={index}
                               className={
                                 index === replayIndex - 1
-                                  ? "rounded bg-amber-100 font-semibold"
+                                  ? " bg-amber-100 font-semibold"
                                   : ""
                               }
                             >

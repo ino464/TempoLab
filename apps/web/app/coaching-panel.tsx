@@ -9,7 +9,7 @@ import {
 
 function MasterGame({ game }: { game: CitedGame }) {
   return (
-    <li className="rounded-lg border border-neutral-200 p-3">
+    <li className="border border-neutral-200 p-3">
       <p className="font-medium text-neutral-900">
         {game.white} vs {game.black}
       </p>
@@ -24,7 +24,7 @@ function MasterGame({ game }: { game: CitedGame }) {
           {numberedMoves(game.moves, game.ply).map((move, ply) => (
             <span key={ply}>
               {move.highlight ? (
-                <strong className="rounded bg-amber-100 px-0.5 text-neutral-900">
+                <strong className="bg-amber-100 px-0.5 text-neutral-900">
                   {move.text}
                 </strong>
               ) : (
@@ -53,7 +53,7 @@ export function CoachingPanel({
         <button
           type="button"
           onClick={onRequest}
-          className="self-start rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+          className="self-start bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
         >
           {state ? "Try again" : "Get coaching"}
         </button>
@@ -106,7 +106,7 @@ export function CoachingPanel({
                   href={puzzle.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="block rounded-lg border border-neutral-200 px-3 py-2 text-sm hover:border-neutral-400"
+                  className="block border border-neutral-200 px-3 py-2 text-sm hover:border-neutral-400"
                 >
                   <span className="font-medium text-neutral-900">
                     Practice: {puzzle.themes.map(formatPuzzleTheme)[0]}
