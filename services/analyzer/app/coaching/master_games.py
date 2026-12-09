@@ -5,7 +5,8 @@ Build once from Lumbra's Gigabase "OTB Elite - ELO > 2400" PGN (CC BY-NC 4.0):
 
 That writes data/raw/master_games.sqlite (git-ignored). Each game's first
 moves are indexed by position, so a lookup answers "which masters reached this
-exact position, and what did they play next?". Only moves are stored: the
+exact position, and what did they play next?". Later positions are indexed by
+phase, material, pawns and situation, for similar-position matches. Only moves are stored: the
 database's evaluation marks ($2, $6, ...) count as annotations and are dropped.
 """
 
@@ -20,6 +21,24 @@ from pathlib import Path
 import chess
 import chess.polyglot
 
+from app.coaching.position_features import (
+    PHASE_CODES,
+    PositionFeatures,
+    features,
+    match_reasons,
+    material_bucket,
+    material_code,
+    material_from_code,
+    material_score,
+    pawn_bits,
+    pawn_score,
+    pawns_from_bits,
+    pawns_of,
+    similarity,
+    situation_bits,
+    situation_score,
+    situations_from_bits,
+)
 from app.coaching.schemas import CoachingInput, GameExample
 
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "master_games.sqlite"
@@ -53,9 +72,10 @@ class MasterGame:
     result: str
     next_move: str  # UCI of the move played from the looked-up position
     moves: list[str]  # SAN of the whole game (up to MAX_STORED_PLIES)
+    eco: str | None = None
 
 
-MAX_STORED_PLIES = 120
+MAX_STORED_PLIES = 160
 
 
 def read_games(lines: Iterator[str]) -> Iterator[tuple[dict[str, str], str]]:
@@ -112,13 +132,19 @@ def build_index(
     min_elo: int = 2550,
     max_ply: int = 24,
     max_examples: int = 16,
+    store_later: bool = True,
 ) -> int:
     """Index games where both players are rated min_elo+. Returns games indexed.
 
+    Openings (the first max_ply half-moves) are indexed for exact matches.
     Only positions reached by at least two games are kept, with up to
     max_examples games each, which keeps the file small. The examples are a
     fixed pseudo-random sample rather than the highest-rated games, otherwise
     almost every position would show the same few top players.
+
+    After the opening, every second position on average is described by its
+    phase, material, pawns and situation (see position_features), for
+    similar-position matches. See _stored_later for which ones.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db_path.unlink(missing_ok=True)
@@ -127,7 +153,13 @@ def build_index(
         """
         CREATE TABLE games (
             id INTEGER PRIMARY KEY, white TEXT, black TEXT, white_elo INTEGER,
-            black_elo INTEGER, event TEXT, date TEXT, result TEXT, moves TEXT
+            black_elo INTEGER, event TEXT, date TEXT, result TEXT, moves TEXT,
+            eco TEXT
+        );
+        CREATE TABLE later_positions (
+            game_id INTEGER, ply INTEGER, phase INTEGER, bucket INTEGER,
+            material INTEGER, our_pawns INTEGER, their_pawns INTEGER,
+            situations INTEGER
         );
         CREATE TEMP TABLE all_positions (key INTEGER, game_id INTEGER, next_uci TEXT);
         """
@@ -156,16 +188,7 @@ def build_index(
             if not headers.get("Date", "")[:4].isdigit():
                 continue  # a citation needs a year
 
-            moves = san_moves(movetext)
-            board = chess.Board()
-            rows = []
-            try:
-                for san in moves[:max_ply]:
-                    move = board.parse_san(san)
-                    rows.append((_key(board), move.uci()))
-                    board.push(move)
-            except ValueError:
-                continue  # skip games with broken movetext
+            moves = san_moves(movetext)[:MAX_STORED_PLIES]
             # The same game often arrives from several sources.
             fingerprint = (
                 headers["WhiteFideId"],
@@ -174,10 +197,23 @@ def build_index(
             )
             if fingerprint in seen:
                 continue
+            eco = headers.get("ECO") or None
+            board = chess.Board()
+            rows, later = [], []
+            try:
+                for ply, san in enumerate(moves):
+                    move = board.parse_san(san)
+                    if ply < max_ply:
+                        rows.append((_key(board), move.uci()))
+                    elif store_later and _stored_later(ply - max_ply):
+                        later.append(_later_row(board, move, ply, eco))
+                    board.push(move)
+            except ValueError:
+                continue  # skip games with broken movetext
             seen.add(fingerprint)
             count += 1
             db.execute(
-                "INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     count,
                     headers.get("White", "?"),
@@ -187,12 +223,17 @@ def build_index(
                     headers.get("Event", "?"),
                     headers.get("Date", "?"),
                     headers.get("Result", "*"),
-                    " ".join(moves[:MAX_STORED_PLIES]),
+                    " ".join(moves),
+                    eco,
                 ),
             )
             db.executemany(
                 "INSERT INTO all_positions VALUES (?, ?, ?)",
                 [(key, count, uci) for key, uci in rows],
+            )
+            db.executemany(
+                "INSERT INTO later_positions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [(count, *row) for row in later],
             )
             if count % 20000 == 0:
                 print(f"{count} games indexed ({time.monotonic() - started:.0f}s)")
@@ -211,13 +252,44 @@ def build_index(
         )
         WHERE reached >= 2 AND rank <= {int(max_examples)};
         CREATE INDEX positions_key ON positions (key);
-        DELETE FROM games WHERE id NOT IN (SELECT game_id FROM positions);
+        CREATE INDEX later_lookup ON later_positions (phase, bucket);
+        DELETE FROM games WHERE id NOT IN (SELECT game_id FROM positions)
+            AND id NOT IN (SELECT game_id FROM later_positions);
         """
     )
     db.commit()
     db.execute("VACUUM")
     db.close()
     return count
+
+
+def _stored_later(offset: int) -> bool:
+    """Half-moves 0, 3, 4, 7, 8, 11... after the opening.
+
+    Half the positions, but every position is at most one half-move from a
+    stored one (the search looks at neighbours too), and both White-to-move
+    and Black-to-move positions are stored.
+    """
+    return offset % 4 in (0, 3)
+
+
+def _later_row(board: chess.Board, move: chess.Move, ply: int, eco: str | None):
+    """One later position, in the compact form stored in later_positions."""
+    described = features(board, move, eco)
+    return (
+        ply,
+        PHASE_CODES[described.phase],
+        material_bucket(described),
+        material_code(described),
+        _signed(pawn_bits(described, ours=True)),
+        _signed(pawn_bits(described, ours=False)),
+        situation_bits(described.situations),
+    )
+
+
+def _signed(value: int) -> int:
+    """SQLite stores signed 64-bit integers."""
+    return value - (1 << 64) if value >= (1 << 63) else value
 
 
 def lookup(fen: str, limit: int = 12, db_path: Path = DB_PATH) -> list[MasterGame]:
@@ -267,10 +339,31 @@ def _to_game(row: tuple) -> MasterGame:
         result=row[7],
         next_move=row[8],
         moves=row[9].split(),
+        eco=row[10] if len(row) > 10 else None,
     )
 
 
 def examples_for(
+    position: CoachingInput,
+    limit: int = 2,
+    recent_ids: Iterable[str] = (),
+    db_path: Path = DB_PATH,
+    move: str | None = None,
+    eco: str | None = None,
+) -> list[GameExample]:
+    """Exact matches in the opening; similar positions after that.
+
+    Exact matches need a master to have played the same move from the very
+    same position, which almost never happens past the opening, so then the
+    closest positions by phase (see position_features) are used instead.
+    """
+    exact = exact_examples(position, limit, recent_ids, db_path, move)
+    if exact:
+        return exact
+    return similar_examples(position, limit, recent_ids, db_path, move, eco)
+
+
+def exact_examples(
     position: CoachingInput,
     limit: int = 2,
     recent_ids: Iterable[str] = (),
@@ -322,6 +415,180 @@ def _example(game: MasterGame, key: int) -> GameExample:
         },
         ply=ply,
     )
+
+
+# The first pass reads at most this many index rows, then keeps the best
+# CANDIDATE_GAMES games for the second pass, which looks at every move.
+FIRST_PASS_ROWS = 20000
+CANDIDATE_GAMES = 40
+HITS_PER_GAME = 5
+# Below this, a game is too different to be worth showing.
+MIN_SIMILARITY = 0.45
+
+
+def similar_examples(
+    position: CoachingInput,
+    limit: int = 2,
+    recent_ids: Iterable[str] = (),
+    db_path: Path = DB_PATH,
+    move: str | None = None,
+    eco: str | None = None,
+) -> list[GameExample]:
+    """Master games from positions like this one, after the opening.
+
+    First pass: the index stores every second move; rows with the same phase
+    and pieces are scored on situation, material and pawns. Second pass: the
+    best games are replayed and every move around each hit is scored on all
+    the criteria (including where the pieces stand), keeping the closest.
+    """
+    move = move or position.best_move
+    if move is None or not db_path.exists():
+        return []
+    board = chess.Board(position.fen_before)
+    target = features(board, chess.Move.from_uci(move), eco)
+    if target.phase == "opening":
+        return []
+    rows = _first_pass(target, db_path)
+    if not rows:
+        return []
+
+    hits: dict[int, list[tuple[float, int]]] = {}
+    for game_id, ply, material, ours, theirs, bits, game_eco in rows:
+        score = _quick_score(target, material, ours, theirs, bits, game_eco)
+        hits.setdefault(game_id, []).append((score, ply))
+    # Each game's best few hits: first-pass scores are rough and often tie.
+    for game_hits in hits.values():
+        game_hits.sort(reverse=True)
+        del game_hits[HITS_PER_GAME:]
+    shortlist = sorted(hits, key=lambda game_id: -hits[game_id][0][0])
+    shortlist = shortlist[:CANDIDATE_GAMES]
+
+    games = _games_by_id(db_path, shortlist)
+    scored = []
+    for game_id in shortlist:
+        game = games.get(game_id)
+        if game is None:
+            continue
+        plies = sorted({ply for _, ply in hits[game_id]})
+        match = _best_nearby(target, game, plies)
+        if match and match[0] >= MIN_SIMILARITY:
+            scored.append((match, game))
+
+    recent = set(recent_ids)
+    scored.sort(key=lambda item: (item[1].id in recent, -item[0][0]))
+    picked: list[GameExample] = []
+    players: set[str] = set()
+    for (score, ply, next_move, found), game in scored:
+        if {game.white, game.black} & players:
+            continue  # a different player in each example
+        players |= {game.white, game.black}
+        picked.append(
+            GameExample(
+                **{
+                    **vars(game),
+                    "white": display_name(game.white),
+                    "black": display_name(game.black),
+                    "next_move": next_move,
+                },
+                ply=ply,
+                match="similar",
+                similarity=round(score, 2),
+                reasons=match_reasons(target, found),
+            )
+        )
+        if len(picked) == limit:
+            break
+    return picked
+
+
+def _first_pass(target: PositionFeatures, db_path: Path) -> list[tuple]:
+    """Index rows in the same phase with the same queens, rooks and minors.
+
+    Rows sharing a situation come first, so a fork finds forks even when
+    the phase has hundreds of thousands of positions.
+    """
+    query = """
+        SELECT p.game_id, p.ply, p.material, p.our_pawns, p.their_pawns,
+               p.situations, g.eco
+        FROM later_positions p JOIN games g ON g.id = p.game_id
+        WHERE p.phase = ? AND p.bucket = ? {extra}
+        LIMIT ?
+    """
+    phase, bucket = PHASE_CODES[target.phase], material_bucket(target)
+    bits = situation_bits(target.situations)
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        rows = []
+        if bits:
+            rows = db.execute(
+                query.format(extra="AND (p.situations & ?) != 0"),
+                (phase, bucket, bits, FIRST_PASS_ROWS),
+            ).fetchall()
+        if len(rows) < CANDIDATE_GAMES:
+            rows += db.execute(
+                query.format(extra=""), (phase, bucket, FIRST_PASS_ROWS)
+            ).fetchall()
+        return rows
+    except sqlite3.OperationalError:
+        return []  # an index built before later positions existed
+    finally:
+        db.close()
+
+
+def _quick_score(
+    target: PositionFeatures,
+    material: int,
+    ours: int,
+    theirs: int,
+    bits: int,
+    eco: str | None,
+) -> float:
+    """First-pass score from what the index stores (no piece squares)."""
+    return (
+        situation_score(target.situations, situations_from_bits(bits))
+        + pawn_score(pawns_of(target), pawns_from_bits(ours, theirs))
+        + material_score(target.material, material_from_code(material))
+        + (0.5 if eco and eco == target.eco else 0.0)
+    )
+
+
+def _games_by_id(db_path: Path, ids: list[int]) -> dict[int, MasterGame]:
+    if not ids:
+        return {}
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        rows = db.execute(
+            f"""
+            SELECT id, white, black, white_elo, black_elo, event, date, result,
+                   '', moves, eco
+            FROM games WHERE id IN ({",".join("?" * len(ids))})
+            """,
+            ids,
+        ).fetchall()
+    finally:
+        db.close()
+    return {row[0]: _to_game(row) for row in rows}
+
+
+def _best_nearby(
+    target: PositionFeatures, game: MasterGame, plies: list[int]
+) -> tuple[float, int, str, PositionFeatures] | None:
+    """Score every move from one before to one after each hit; keep the best."""
+    nearby = {ply + step for ply in plies for step in (-1, 0, 1)}
+    board = chess.Board()
+    best = None
+    try:
+        for index, san in enumerate(game.moves[: max(nearby) + 1]):
+            move = board.parse_san(san)
+            if index in nearby:
+                found = features(board, move, game.eco)
+                score = similarity(target, found)
+                if best is None or score > best[0]:
+                    best = (score, index, move.uci(), found)
+            board.push(move)
+    except ValueError:
+        return best
+    return best
 
 
 def display_name(name: str) -> str:

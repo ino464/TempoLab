@@ -1,5 +1,6 @@
 import contextlib
 import io
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -151,6 +152,68 @@ class MasterGamesTest(unittest.TestCase):
 
         recent = examples_for(position, recent_ids=[examples[0].id], db_path=db)
         self.assertEqual(recent[0].black, "Liren Ding")
+
+    def test_later_positions_are_stored_every_second_move_on_average(self):
+        db, _ = self.build(
+            game("A", "B", RUY_LOPEZ + " 5. O-O Be7 6. Re1 b5 7. Bb3 d6", ECO="C88"),
+            max_ply=8,
+        )
+        with sqlite3.connect(db) as connection:
+            rows = connection.execute(
+                "SELECT ply, phase, situations FROM later_positions ORDER BY ply"
+            ).fetchall()
+            eco = connection.execute("SELECT eco FROM games").fetchone()[0]
+        # Both sides to move, and every position next to a stored one.
+        self.assertEqual([row[0] for row in rows], [8, 11, 12])
+        self.assertTrue(all(row[1] == 1 for row in rows))  # early middlegame
+        self.assertEqual(eco, "C88")
+
+    def coached(self, fen, best_move):
+        return CoachingInput(
+            fen_before=fen,
+            move_played=best_move,
+            evaluation_before={"centipawns": 0, "mate": None},
+            evaluation_after={"centipawns": 0, "mate": None},
+            centipawn_change=0,
+            best_move=best_move,
+            principal_variation=[best_move],
+        )
+
+    def test_after_the_opening_similar_positions_are_found(self):
+        moves = RUY_LOPEZ + " 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"
+        db, _ = self.build(
+            game("Carlsen, Magnus", "Caruana, Fabiano", moves, ECO="C88"),
+            game("So, Wesley", "Giri, Anish", "1. d4 d5 2. c4 e6 3. Nc3 Nf6"),
+            max_ply=4,
+        )
+        # Ply 12 of the Carlsen game, past the indexed opening.
+        fen = self.after("e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5")
+        examples = examples_for(self.coached(fen, "a4b3"), db_path=db, eco="C88")
+        self.assertEqual(len(examples), 1)
+        found = examples[0]
+        self.assertEqual(found.match, "similar")
+        self.assertEqual(found.white, "Magnus Carlsen")
+        self.assertEqual(found.ply, 12)
+        self.assertEqual(found.next_move, "a4b3")
+        self.assertGreater(found.similarity, 0.9)
+        self.assertIn("Same opening (C88)", found.reasons)
+
+    def test_the_second_pass_finds_the_move_between_stored_ones(self):
+        moves = RUY_LOPEZ + " 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"
+        db, _ = self.build(game("A", "B", moves), max_ply=4)
+        # Ply 10 is not stored (only 4, 7, 8, 11, 12...).
+        fen = self.after("e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7")
+        examples = examples_for(self.coached(fen, "f1e1"), db_path=db)
+        self.assertEqual(examples[0].ply, 10)
+        self.assertEqual(examples[0].similarity, 1.0)
+
+    def test_too_different_positions_are_not_shown(self):
+        db, _ = self.build(
+            game("A", "B", RUY_LOPEZ + " 5. O-O Be7 6. Re1 b5 7. Bb3 d6"),
+            max_ply=4,
+        )
+        endgame = "8/5k2/8/8/8/8/2K5/8 w - - 0 60"
+        self.assertEqual(examples_for(self.coached(endgame, "c2d3"), db_path=db), [])
 
     def test_display_name(self):
         self.assertEqual(display_name("Carlsen, Magnus"), "Magnus Carlsen")

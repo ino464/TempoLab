@@ -43,6 +43,9 @@ Ground rules:
   "Carlsen chose the same move against Ding in 2020". Use only the names,
   years and events given. Never invent games or players, and don't describe
   what happened later in the game.
+- Games marked "similar" reached a different position that is like this one
+  (the reasons are given). Call it a similar position, use it to show the
+  idea, and never write moves from it: its moves don't exist in this game.
 - Only cite passages and games by the IDs given. If none are given,
   citations must be an empty list.
 - Reply with a single JSON object that matches this JSON schema, and nothing
@@ -234,10 +237,16 @@ def _games_block(board: chess.Board, games: list[GameExample]) -> str:
         return "(none)"
     blocks = []
     for game in games:
+        players = (
+            f"[{game.id}] {game.white} ({game.white_elo}) vs {game.black} "
+            f"({game.black_elo}), {game.event}, {game.year}, result {game.result}."
+        )
+        if game.match == "similar":
+            why = "; ".join(game.reasons) or "a similar position"
+            blocks.append(f"{players} Similar position, not this one ({why}).")
+            continue
         mover = game.white if board.turn == chess.WHITE else game.black
         blocks.append(
-            f"[{game.id}] {game.white} ({game.white_elo}) vs {game.black} "
-            f"({game.black_elo}), {game.event}, {game.year}, result {game.result}. "
-            f"{mover} played {_san_line(board, [game.next_move])} here."
+            f"{players} {mover} played {_san_line(board, [game.next_move])} here."
         )
     return "\n".join(blocks)

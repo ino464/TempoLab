@@ -20,6 +20,7 @@ import {
   fetchCoaching,
   loadRecentPassages,
   moverRating,
+  openingCode,
   playerRatings,
   rememberPassages,
   saveRecentPassages,
@@ -492,7 +493,13 @@ export default function Home() {
     try {
       const recent = loadRecentPassages(window.localStorage);
       const rating = moverRating(playerRatings(pgn), position.ply);
-      const result = await fetchCoaching(position, fetch, recent, rating);
+      const result = await fetchCoaching(
+        position,
+        fetch,
+        recent,
+        rating,
+        openingCode(pgn),
+      );
       saveRecentPassages(
         window.localStorage,
         rememberPassages(recent, shownIds(result)),

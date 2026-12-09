@@ -47,6 +47,18 @@ class GameExample(BaseModel):
     next_move: str = Field(description="What the master played here, in UCI.")
     ply: int = Field(description="Half-moves played before this position.")
     moves: list[str] = Field(description="The whole game in SAN, for replay.")
+    match: Literal["exact", "similar"] = Field(
+        default="exact",
+        description="exact: the same position. similar: a position like it "
+        "(after the opening), where next_move belongs to the master's game.",
+    )
+    similarity: float | None = Field(
+        default=None, description="0 to 1, for similar matches."
+    )
+    reasons: list[str] = Field(
+        default_factory=list,
+        description="Why a similar game matched, e.g. 'Same material: R+N vs R'.",
+    )
 
 
 class CoachingInput(BaseModel):

@@ -44,6 +44,12 @@ class CoachingRequest(MoveAnalysis):
     player_rating: int | None = Field(
         default=None, description="Used to pick practice puzzles near your level."
     )
+    eco: str | None = Field(
+        default=None,
+        description="The game's ECO code (from the PGN), to match master games "
+        "from the same opening.",
+        pattern=r"^[A-E]\d\d$",
+    )
 
 
 class CoachingResponse(BaseModel):
@@ -214,7 +220,11 @@ def coach_move(
         raise HTTPException(status_code=429, detail=refused)
     try:
         outcome = run_coaching(
-            data, complete_json, move.recent_passage_ids, move.player_rating
+            data,
+            complete_json,
+            move.recent_passage_ids,
+            move.player_rating,
+            move.eco,
         )
     except DeepSeekError as error:
         raise HTTPException(
