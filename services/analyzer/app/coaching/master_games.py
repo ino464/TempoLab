@@ -5,7 +5,8 @@ Build once from Lumbra's Gigabase "OTB Elite - ELO > 2400" PGN (CC BY-NC 4.0):
 
 That writes data/raw/master_games.sqlite (git-ignored). Each game's first
 moves are indexed by position, so a lookup answers "which masters reached this
-exact position, and what did they play next?". Only moves are stored: the
+exact position, and what did they play next?". Later positions are indexed by
+phase, material, pawns and situation, for similar-position matches. Only moves are stored: the
 database's evaluation marks ($2, $6, ...) count as annotations and are dropped.
 """
 
@@ -20,6 +21,14 @@ from pathlib import Path
 import chess
 import chess.polyglot
 
+from app.coaching.position_features import (
+    PHASE_CODES,
+    features,
+    material_bucket,
+    material_code,
+    pawn_bits,
+    situation_bits,
+)
 from app.coaching.schemas import CoachingInput, GameExample
 
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "master_games.sqlite"
@@ -55,7 +64,7 @@ class MasterGame:
     moves: list[str]  # SAN of the whole game (up to MAX_STORED_PLIES)
 
 
-MAX_STORED_PLIES = 120
+MAX_STORED_PLIES = 160
 
 
 def read_games(lines: Iterator[str]) -> Iterator[tuple[dict[str, str], str]]:
@@ -112,13 +121,19 @@ def build_index(
     min_elo: int = 2550,
     max_ply: int = 24,
     max_examples: int = 16,
+    later_step: int = 2,
 ) -> int:
     """Index games where both players are rated min_elo+. Returns games indexed.
 
+    Openings (the first max_ply half-moves) are indexed for exact matches.
     Only positions reached by at least two games are kept, with up to
     max_examples games each, which keeps the file small. The examples are a
     fixed pseudo-random sample rather than the highest-rated games, otherwise
     almost every position would show the same few top players.
+
+    After the opening, every later_step-th position is described by its
+    phase, material, pawns and situation (see position_features), for
+    similar-position matches.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db_path.unlink(missing_ok=True)
@@ -127,7 +142,13 @@ def build_index(
         """
         CREATE TABLE games (
             id INTEGER PRIMARY KEY, white TEXT, black TEXT, white_elo INTEGER,
-            black_elo INTEGER, event TEXT, date TEXT, result TEXT, moves TEXT
+            black_elo INTEGER, event TEXT, date TEXT, result TEXT, moves TEXT,
+            eco TEXT
+        );
+        CREATE TABLE later_positions (
+            game_id INTEGER, ply INTEGER, phase INTEGER, bucket INTEGER,
+            material INTEGER, our_pawns INTEGER, their_pawns INTEGER,
+            situations INTEGER
         );
         CREATE TEMP TABLE all_positions (key INTEGER, game_id INTEGER, next_uci TEXT);
         """
@@ -156,16 +177,7 @@ def build_index(
             if not headers.get("Date", "")[:4].isdigit():
                 continue  # a citation needs a year
 
-            moves = san_moves(movetext)
-            board = chess.Board()
-            rows = []
-            try:
-                for san in moves[:max_ply]:
-                    move = board.parse_san(san)
-                    rows.append((_key(board), move.uci()))
-                    board.push(move)
-            except ValueError:
-                continue  # skip games with broken movetext
+            moves = san_moves(movetext)[:MAX_STORED_PLIES]
             # The same game often arrives from several sources.
             fingerprint = (
                 headers["WhiteFideId"],
@@ -174,10 +186,23 @@ def build_index(
             )
             if fingerprint in seen:
                 continue
+            eco = headers.get("ECO") or None
+            board = chess.Board()
+            rows, later = [], []
+            try:
+                for ply, san in enumerate(moves):
+                    move = board.parse_san(san)
+                    if ply < max_ply:
+                        rows.append((_key(board), move.uci()))
+                    elif (ply - max_ply) % later_step == 0:
+                        later.append(_later_row(board, move, ply, eco))
+                    board.push(move)
+            except ValueError:
+                continue  # skip games with broken movetext
             seen.add(fingerprint)
             count += 1
             db.execute(
-                "INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     count,
                     headers.get("White", "?"),
@@ -187,12 +212,17 @@ def build_index(
                     headers.get("Event", "?"),
                     headers.get("Date", "?"),
                     headers.get("Result", "*"),
-                    " ".join(moves[:MAX_STORED_PLIES]),
+                    " ".join(moves),
+                    eco,
                 ),
             )
             db.executemany(
                 "INSERT INTO all_positions VALUES (?, ?, ?)",
                 [(key, count, uci) for key, uci in rows],
+            )
+            db.executemany(
+                "INSERT INTO later_positions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [(count, *row) for row in later],
             )
             if count % 20000 == 0:
                 print(f"{count} games indexed ({time.monotonic() - started:.0f}s)")
@@ -211,13 +241,34 @@ def build_index(
         )
         WHERE reached >= 2 AND rank <= {int(max_examples)};
         CREATE INDEX positions_key ON positions (key);
-        DELETE FROM games WHERE id NOT IN (SELECT game_id FROM positions);
+        CREATE INDEX later_lookup ON later_positions (phase, bucket);
+        DELETE FROM games WHERE id NOT IN (SELECT game_id FROM positions)
+            AND id NOT IN (SELECT game_id FROM later_positions);
         """
     )
     db.commit()
     db.execute("VACUUM")
     db.close()
     return count
+
+
+def _later_row(board: chess.Board, move: chess.Move, ply: int, eco: str | None):
+    """One later position, in the compact form stored in later_positions."""
+    described = features(board, move, eco)
+    return (
+        ply,
+        PHASE_CODES[described.phase],
+        material_bucket(described),
+        material_code(described),
+        _signed(pawn_bits(described, ours=True)),
+        _signed(pawn_bits(described, ours=False)),
+        situation_bits(described.situations),
+    )
+
+
+def _signed(value: int) -> int:
+    """SQLite stores signed 64-bit integers."""
+    return value - (1 << 64) if value >= (1 << 63) else value
 
 
 def lookup(fen: str, limit: int = 12, db_path: Path = DB_PATH) -> list[MasterGame]:

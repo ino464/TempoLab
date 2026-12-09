@@ -1,5 +1,6 @@
 import contextlib
 import io
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -151,6 +152,20 @@ class MasterGamesTest(unittest.TestCase):
 
         recent = examples_for(position, recent_ids=[examples[0].id], db_path=db)
         self.assertEqual(recent[0].black, "Liren Ding")
+
+    def test_later_positions_are_stored_every_second_move(self):
+        db, _ = self.build(
+            game("A", "B", RUY_LOPEZ + " 5. O-O Be7 6. Re1 b5 7. Bb3 d6", ECO="C88"),
+            max_ply=8,
+        )
+        with sqlite3.connect(db) as connection:
+            rows = connection.execute(
+                "SELECT ply, phase, situations FROM later_positions ORDER BY ply"
+            ).fetchall()
+            eco = connection.execute("SELECT eco FROM games").fetchone()[0]
+        self.assertEqual([row[0] for row in rows], [8, 10, 12])
+        self.assertTrue(all(row[1] == 1 for row in rows))  # early middlegame
+        self.assertEqual(eco, "C88")
 
     def test_display_name(self):
         self.assertEqual(display_name("Carlsen, Magnus"), "Magnus Carlsen")
