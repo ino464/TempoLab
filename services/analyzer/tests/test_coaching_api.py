@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app.coaching.deepseek import DeepSeekError
 from app.coaching.puzzles import Puzzle
 from app.coaching.schemas import GameExample
-from app.main import app, get_complete_json
+from app.main import app, get_coach_limiter, get_complete_json
+from app.rate_limit import HOUR, RateLimiter
 
 FEN = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
 PROVENANCE = {
@@ -61,6 +62,7 @@ class CoachingAPITests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app, raise_server_exceptions=False)
         self.addCleanup(app.dependency_overrides.clear)
+        self.limit(per_client=100)
         # Tests must not depend on whether the local games index is built.
         patcher = unittest.mock.patch(
             "app.coaching.pipeline.examples_for", return_value=[]
@@ -73,6 +75,35 @@ class CoachingAPITests(unittest.TestCase):
 
     def use(self, complete_json):
         app.dependency_overrides[get_complete_json] = lambda: complete_json
+
+    def limit(self, per_client, total=1000):
+        limiter = RateLimiter(per_client, HOUR, total, HOUR)
+        app.dependency_overrides[get_coach_limiter] = lambda: limiter
+
+    def test_too_many_requests_get_429_without_calling_deepseek(self):
+        calls = []
+        self.use(lambda messages: calls.append(1) or NOTE)
+        self.limit(per_client=2)
+        codes = [
+            self.client.post("/api/v1/coach", json=MOVE).status_code for _ in range(3)
+        ]
+        self.assertEqual(codes, [200, 200, 429])
+        self.assertEqual(len(calls), 2)
+        response = self.client.post("/api/v1/coach", json=MOVE)
+        self.assertIn("Try again later", response.json()["detail"])
+
+    def test_limits_each_visitor_by_fly_client_ip(self):
+        self.use(lambda messages: NOTE)
+        self.limit(per_client=1)
+
+        def post(ip):
+            return self.client.post(
+                "/api/v1/coach", json=MOVE, headers={"Fly-Client-IP": ip}
+            ).status_code
+
+        self.assertEqual(
+            [post("1.1.1.1"), post("2.2.2.2"), post("1.1.1.1")], [200, 200, 429]
+        )
 
     def test_returns_verified_note(self):
         self.use(lambda messages: NOTE)

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import chess
 import chess.engine
 
-from app.engine import analyze_position
+from app.engine import StockfishSession, analyze_position
 
 
 class EngineProvenanceTests(unittest.TestCase):
@@ -102,6 +102,36 @@ class EngineProvenanceTests(unittest.TestCase):
             result = analyze_position(chess.STARTING_FEN, depth=8)
         self.assertIsNone(result["second_best_move"])
         self.assertIsNone(result["second_evaluation"])
+
+    def test_a_session_reuses_one_engine_and_closes_it(self):
+        engine = MagicMock()
+        engine.id = {"name": "Stockfish"}
+        engine.analyse.return_value = {
+            "score": chess.engine.PovScore(chess.engine.Cp(0), chess.WHITE),
+            "pv": [chess.Move.from_uci("e2e4")],
+        }
+        with (
+            patch("app.engine.STOCKFISH_PATH") as path,
+            patch(
+                "app.engine.chess.engine.SimpleEngine.popen_uci", return_value=engine
+            ) as popen,
+        ):
+            path.is_file.return_value = True
+            with StockfishSession() as session:
+                analyze_position(chess.STARTING_FEN, depth=8, session=session)
+                analyze_position(chess.STARTING_FEN, depth=8, session=session)
+                engine.quit.assert_not_called()
+        popen.assert_called_once()
+        self.assertEqual(engine.analyse.call_count, 2)
+        engine.quit.assert_called_once()
+
+    def test_a_session_that_is_never_used_starts_no_engine(self):
+        with (
+            patch("app.engine.chess.engine.SimpleEngine.popen_uci") as popen,
+            StockfishSession(),
+        ):
+            pass
+        popen.assert_not_called()
 
 
 if __name__ == "__main__":

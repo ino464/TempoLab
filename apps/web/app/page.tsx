@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import Image from "next/image";
+import { useEffect, useId, useMemo, useState, type ChangeEvent } from "react";
 
 import {
   ANALYZE_STREAM_URL,
@@ -17,6 +18,7 @@ import {
   saveRecentPassages,
   type CoachingState,
 } from "./coaching";
+import { checkedKing, moveMarks, type BoardMarks } from "./board-marks";
 import { CoachingPanel } from "./coaching-panel";
 import { API_BASE_URL } from "./config";
 import { formatEvaluation } from "./evaluation";
@@ -94,7 +96,61 @@ function MoveBadge({ label }: { label: MoveLabel }) {
   );
 }
 
-function Chessboard({ fen }: { fen: string }) {
+/** Board coordinates (0-8, White at the bottom) of a square's centre. */
+function squareCentre(square: string): [number, number] {
+  return ["abcdefgh".indexOf(square[0]) + 0.5, 8.5 - Number(square[1])];
+}
+
+function MoveArrows({ arrows }: { arrows: BoardMarks["arrows"] }) {
+  const markerId = useId();
+  return (
+    <svg
+      viewBox="0 0 8 8"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden="true"
+    >
+      <defs>
+        <marker
+          id={markerId}
+          markerWidth="3"
+          markerHeight="3"
+          refX="1.5"
+          refY="1.5"
+          orient="auto"
+        >
+          <path d="M0,0 L3,1.5 L0,3 z" fill="#facc15" />
+        </marker>
+      </defs>
+      {arrows.map(({ from, to, via }) => {
+        const points = [from, ...(via ? [via] : []), to].map(squareCentre);
+        // Stop short so the arrowhead's tip lands on the square's centre.
+        const [x1, y1] = points[points.length - 2];
+        const [x2, y2] = points[points.length - 1];
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        const end = (length - 0.3) / length;
+        points[points.length - 1] = [
+          x1 + (x2 - x1) * end,
+          y1 + (y2 - y1) * end,
+        ];
+        return (
+          <polyline
+            key={`${from}${to}`}
+            points={points.map((point) => point.join(",")).join(" ")}
+            fill="none"
+            stroke="#facc15"
+            strokeLinejoin="round"
+            strokeWidth="0.2"
+            strokeLinecap="round"
+            opacity="0.9"
+            markerEnd={`url(#${markerId})`}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+function Chessboard({ fen, marks }: { fen: string; marks?: BoardMarks }) {
   const ranks = fen.split(" ")[0].split("/");
   const squares = ranks.flatMap((rank) =>
     Array.from(rank).flatMap((character) =>
@@ -107,26 +163,37 @@ function Chessboard({ fen }: { fen: string }) {
   if (ranks.length !== 8 || squares.length !== 64) {
     return <p>Unable to display this position.</p>;
   }
+  const check = checkedKing(fen);
 
   return (
     <div
       role="img"
       aria-label={`Chessboard, White at the bottom. Position: ${fen}`}
-      className="grid aspect-square w-full max-w-sm grid-cols-8 grid-rows-8 border border-neutral-500"
+      className="relative grid aspect-square w-full max-w-sm grid-cols-8 grid-rows-8 border border-neutral-500"
     >
       {squares.map((piece, index) => {
         const dark = (Math.floor(index / 8) + (index % 8)) % 2 === 1;
         const square = `${"abcdefgh"[index % 8]}${8 - Math.floor(index / 8)}`;
+        const colour =
+          square === marks?.captured
+            ? "bg-red-400"
+            : dark
+              ? "bg-neutral-400"
+              : "bg-neutral-100";
         return (
           <div
             key={square}
             aria-hidden="true"
-            className={`flex items-center justify-center text-3xl text-black sm:text-4xl ${dark ? "bg-neutral-400" : "bg-neutral-100"}`}
+            className={`relative flex items-center justify-center text-3xl text-black sm:text-4xl ${colour}`}
           >
-            {piece ? pieces[piece] : null}
+            {square === check && (
+              <span className="absolute inset-[8%] rounded-full bg-[radial-gradient(circle,rgba(239,68,68,0.95)_30%,rgba(239,68,68,0)_72%)]" />
+            )}
+            <span className="relative">{piece ? pieces[piece] : null}</span>
           </div>
         );
       })}
+      {marks && marks.arrows.length > 0 && <MoveArrows arrows={marks.arrows} />}
     </div>
   );
 }
@@ -285,7 +352,15 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">TempoLab</h1>
+      <h1>
+        <Image
+          src="/wordmark.svg"
+          alt="TempoLab"
+          width={195}
+          height={48}
+          priority
+        />
+      </h1>
 
       <label htmlFor="pgn">Game PGN</label>
       <textarea
@@ -462,11 +537,21 @@ export default function Home() {
           </details>
           <h2 id="board-title" className="text-xl font-semibold">
             {replayIndex === 0
-              ? "Position before the move"
+              ? "The move played"
               : "Stockfish’s suggested line"}
           </h2>
           {replay?.positions[replayIndex] && (
-            <Chessboard fen={replay.positions[replayIndex]} />
+            <Chessboard
+              fen={replay.positions[replayIndex]}
+              marks={
+                replayIndex === 0
+                  ? moveMarks(
+                      selectedPosition.fen_before,
+                      selectedPosition.move,
+                    )
+                  : undefined
+              }
+            />
           )}
           <p>White is at the bottom.</p>
           <div>

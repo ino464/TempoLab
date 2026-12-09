@@ -274,6 +274,7 @@ export function shownIds(result: CoachingResponse): string[] {
 
 const STATUS_MESSAGES: Record<number, string> = {
   400: "This move can't be coached because the position data is invalid.",
+  429: "You've reached the coaching limit. Try again later.",
   502: "The coaching service didn't respond. Try again in a moment.",
   503: "Coaching isn't set up yet: the backend needs DEEPSEEK_API_KEY.",
 };
@@ -297,6 +298,13 @@ export async function fetchCoaching(
     throw new Error(
       "Could not connect to the analysis service. Check that the backend is running.",
     );
+  }
+  if (response.status === 429) {
+    // The backend says which limit was hit (per visitor or site-wide).
+    const body: unknown = await response.json().catch(() => null);
+    const detail =
+      body && typeof body === "object" && "detail" in body ? body.detail : null;
+    throw new Error(typeof detail === "string" ? detail : STATUS_MESSAGES[429]);
   }
   if (!response.ok) {
     throw new Error(

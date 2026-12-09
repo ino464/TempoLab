@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -18,6 +18,7 @@ from app.coaching.pipeline import is_legal_move, run_coaching
 from app.coaching.puzzles import Puzzle
 from app.coaching.schemas import CoachingNote, GameExample, MoveExplanation, Passage
 from app.pgn import PGNError, parse_pgn
+from app.rate_limit import DAY, HOUR, RateLimiter
 from app.schemas import AnalysisResponse, MoveAnalysis
 
 logger = logging.getLogger(__name__)
@@ -165,10 +166,40 @@ def get_complete_json() -> CompleteJSON:
         ) from error
 
 
+def _env_int(name: str, default: int) -> int:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else default
+
+
+@lru_cache
+def get_coach_limiter() -> RateLimiter:
+    """Coaching calls DeepSeek, so cap it per visitor and for the whole site.
+
+    COACH_LIMIT_PER_HOUR (per IP, default 20) and COACH_LIMIT_PER_DAY
+    (everyone, default 300) change the limits.
+    """
+    return RateLimiter(
+        per_client=_env_int("COACH_LIMIT_PER_HOUR", 20),
+        client_window=HOUR,
+        total=_env_int("COACH_LIMIT_PER_DAY", 300),
+        total_window=DAY,
+    )
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's IP. On Fly the proxy puts it in Fly-Client-IP."""
+    forwarded = request.headers.get("fly-client-ip")
+    if forwarded:
+        return forwarded
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/api/v1/coach", response_model=CoachingResponse)
 def coach_move(
     move: CoachingRequest,
+    request: Request,
     complete_json: Annotated[CompleteJSON, Depends(get_complete_json)],
+    limiter: Annotated[RateLimiter, Depends(get_coach_limiter)],
 ):
     """Coach one move from a previous /api/v1/analyze response.
 
@@ -178,6 +209,9 @@ def coach_move(
     data = move.model_dump()
     if not is_legal_move(data):
         raise HTTPException(status_code=400, detail="Move is not legal in fen_before")
+    refused = limiter.check(client_ip(request))
+    if refused:
+        raise HTTPException(status_code=429, detail=refused)
     try:
         outcome = run_coaching(
             data, complete_json, move.recent_passage_ids, move.player_rating
