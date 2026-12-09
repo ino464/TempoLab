@@ -41,3 +41,18 @@ test("describes mate from White's perspective", () => {
     "Checkmate (winner unavailable)",
   );
 });
+
+test("the eval bar leans towards whoever is winning", async () => {
+  const { whiteWinChance, shortEvaluation } =
+    await import("../app/evaluation.ts");
+  assert.equal(whiteWinChance({ centipawns: 0, mate: null }, start), 50);
+  assert.ok(whiteWinChance({ centipawns: 300, mate: null }, start) > 75);
+  assert.ok(whiteWinChance({ centipawns: -300, mate: null }, start) < 25);
+  assert.equal(whiteWinChance({ centipawns: null, mate: 3 }, start), 100);
+  assert.equal(whiteWinChance({ centipawns: null, mate: -2 }, start), 0);
+  assert.equal(whiteWinChance({ centipawns: null, mate: 0 }, foolsMate), 0);
+  assert.equal(shortEvaluation({ centipawns: 40, mate: null }), "+0.4");
+  assert.equal(shortEvaluation({ centipawns: -210, mate: null }), "-2.1");
+  assert.equal(shortEvaluation({ centipawns: -3, mate: null }), "0.0");
+  assert.equal(shortEvaluation({ centipawns: null, mate: -4 }), "M4");
+});
