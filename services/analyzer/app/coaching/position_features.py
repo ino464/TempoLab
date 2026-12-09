@@ -12,6 +12,7 @@ flipped when Black is to move), so a position matches its mirror image too.
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 import chess
@@ -190,32 +191,46 @@ def piece_similarity(a: PositionFeatures, b: PositionFeatures) -> float:
     return sum(scores) / len(scores) if scores else 1.0
 
 
+Pawns = tuple[frozenset[int], frozenset[int]]  # ours, theirs
+
+
+def pawns_of(position: PositionFeatures) -> Pawns:
+    return position.squares(True, chess.PAWN), position.squares(False, chess.PAWN)
+
+
 def pawn_similarity(a: PositionFeatures, b: PositionFeatures) -> float:
+    return pawn_score(pawns_of(a), pawns_of(b))
+
+
+def pawn_score(a: Pawns, b: Pawns) -> float:
     """Same pawns on the same squares, plus the same shape of structure."""
-    overlap = [
-        _jaccard(a.squares(ours, chess.PAWN), b.squares(ours, chess.PAWN))
-        for ours in (True, False)
-    ]
+    overlap = (_jaccard(a[0], b[0]) + _jaccard(a[1], b[1])) / 2
     shape_a, shape_b = _pawn_shape(a), _pawn_shape(b)
     shape = sum(x == y for x, y in zip(shape_a, shape_b)) / len(shape_a)
-    return 0.7 * sum(overlap) / 2 + 0.3 * shape
+    return 0.7 * overlap + 0.3 * shape
 
 
 def material_similarity(a: PositionFeatures, b: PositionFeatures) -> float:
+    return material_score(a.material, b.material)
+
+
+def material_score(a: tuple[int, ...], b: tuple[int, ...]) -> float:
     """1 for the same material (say R+N vs R); less for each piece or pawn off."""
-    if a.material == b.material:
+    if a == b:
         return 1.0
     values = (9, 5, 3, 3, 1) * 2
-    difference = sum(
-        value * abs(x - y) for value, x, y in zip(values, a.material, b.material)
-    )
+    difference = sum(value * abs(x - y) for value, x, y in zip(values, a, b))
     return max(0.0, 0.8 - difference / 10)
 
 
 def situation_similarity(a: PositionFeatures, b: PositionFeatures) -> float:
-    if not a.situations and not b.situations:
+    return situation_score(a.situations, b.situations)
+
+
+def situation_score(a: frozenset[Situation], b: frozenset[Situation]) -> float:
+    if not a and not b:
         return 1.0  # both quiet positions
-    return _jaccard(a.situations, b.situations)
+    return _jaccard(a, b)
 
 
 def opening_similarity(a: PositionFeatures, b: PositionFeatures) -> float:
@@ -241,7 +256,11 @@ def similarity(a: PositionFeatures, b: PositionFeatures) -> float:
             weight * (material_similarity(a, b) if name == "material" else parts[name])
             for name, weight in ENDGAME_MATERIAL.items()
         )
-    return sum(weight * parts[name] for name, weight in WEIGHTS[phase].items())
+    weights = WEIGHTS[phase]
+    if not a.eco:  # the student's opening is unknown: leave it out
+        weights = {name: w for name, w in weights.items() if name != "opening"}
+    total = sum(weights.values())
+    return sum(weight * parts[name] for name, weight in weights.items()) / total
 
 
 def _square_overlap(first: frozenset[int], second: frozenset[int]) -> float:
@@ -263,12 +282,12 @@ def _jaccard(first: frozenset, second: frozenset) -> float:
     return len(first & second) / len(first | second)
 
 
-def _pawn_shape(position: PositionFeatures) -> tuple[int, ...]:
+@lru_cache(maxsize=65536)
+def _pawn_shape(both: Pawns) -> tuple[int, ...]:
     """Isolated, doubled and passed pawns for us, then for them."""
     shape = []
     for ours in (True, False):
-        pawns = position.squares(ours, chess.PAWN)
-        theirs = position.squares(not ours, chess.PAWN)
+        pawns, theirs = both if ours else both[::-1]
         files = [chess.square_file(square) for square in pawns]
         isolated = sum(
             1 for file in files if file - 1 not in files and file + 1 not in files
@@ -410,6 +429,7 @@ def situation_bits(found: frozenset[Situation]) -> int:
     return sum(1 << index for index, name in enumerate(SITUATIONS) if name in found)
 
 
+@lru_cache(maxsize=65536)
 def situations_from_bits(bits: int) -> frozenset[Situation]:
     return frozenset(
         name for index, name in enumerate(SITUATIONS) if bits & (1 << index)
@@ -424,6 +444,7 @@ def material_code(position: PositionFeatures) -> int:
     return code
 
 
+@lru_cache(maxsize=65536)
 def material_from_code(code: int) -> tuple[int, ...]:
     return tuple((code >> (4 * shift)) & 15 for shift in range(9, -1, -1))
 
@@ -439,3 +460,47 @@ def material_bucket(position: PositionFeatures) -> int:
 
 def pawn_bits(position: PositionFeatures, ours: bool) -> int:
     return sum(1 << square for square in position.squares(ours, chess.PAWN))
+
+
+PIECE_LETTERS = "QRBNP"
+
+
+def material_text(material: tuple[int, ...]) -> str:
+    """'R+N+3P vs R+2P': the mover's material, then the opponent's."""
+
+    def side(counts: tuple[int, ...]) -> str:
+        parts = [
+            (letter if count == 1 else f"{count}{letter}")
+            for letter, count in zip(PIECE_LETTERS, counts)
+            for _ in [None]
+            if count
+        ]
+        return "+".join(parts) or "K"
+
+    return f"{side(material[:5])} vs {side(material[5:])}"
+
+
+def match_reasons(a: PositionFeatures, b: PositionFeatures) -> list[str]:
+    """Why b is like a, in words for the coaching card."""
+    reasons = []
+    if a.phase == "endgame" and a.material == b.material:
+        reasons.append(f"Same material: {material_text(a.material)}")
+    shared = sorted(a.situations & b.situations, key=SITUATIONS.index)
+    if shared:
+        reasons.append("Also " + ", ".join(name.replace("_", " ") for name in shared))
+    if pawn_similarity(a, b) >= 0.75:
+        reasons.append("Similar pawn structure")
+    if piece_similarity(a, b) >= 0.6:
+        reasons.append("Pieces on similar squares")
+    if a.eco and a.eco == b.eco:
+        reasons.append(f"Same opening ({a.eco})")
+    return reasons
+
+
+@lru_cache(maxsize=65536)
+def pawns_from_bits(ours: int, theirs: int) -> Pawns:
+    def squares(bits: int) -> frozenset[int]:
+        bits %= 1 << 64  # stored as signed 64-bit
+        return frozenset(square for square in range(64) if bits >> square & 1)
+
+    return squares(ours), squares(theirs)

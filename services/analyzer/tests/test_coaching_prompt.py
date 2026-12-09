@@ -65,6 +65,31 @@ class PromptTests(unittest.TestCase):
         )
         self.assertNotIn("e5 g4", user)  # the rest of the game stays out
 
+    def test_similar_games_give_reasons_and_no_moves(self):
+        game = GameExample(
+            id="G9",
+            white="Magnus Carlsen",
+            black="Fabiano Caruana",
+            white_elo=2830,
+            black_elo=2800,
+            event="Norway Chess",
+            year="2019",
+            result="1-0",
+            next_move="a1a7",
+            ply=70,
+            moves=[],
+            match="similar",
+            similarity=0.8,
+            reasons=["Same material: R+N vs R", "Also fork"],
+        )
+        user = build_messages(position(games=[game]))[1]["content"]
+        self.assertIn(
+            "result 1-0. Similar position, not this one "
+            "(Same material: R+N vs R; Also fork).",
+            user,
+        )
+        self.assertNotIn("played", user.split("[G9]")[1].split("\n")[0])
+
     def test_no_master_games(self):
         user = build_messages(position())[1]["content"]
         self.assertIn("## Master games from this position\n(none)", user)

@@ -77,6 +77,7 @@ def gather_evidence(
     label: MoveLabel,
     recent_ids: Iterable[str] = (),
     player_rating: int | None = None,
+    eco: str | None = None,
 ) -> Evidence:
     """Passages, master games and puzzles for this move. Failures are skipped."""
     recent = list(recent_ids)
@@ -92,6 +93,7 @@ def gather_evidence(
             position,
             recent_ids=recent,
             move=None if mistake else position.move_played,
+            eco=eco,
         )
     except Exception:
         logger.exception("Master game lookup failed")
@@ -112,12 +114,13 @@ def run_coaching(
     complete_json: CompleteJSON,
     recent_ids: Iterable[str] = (),
     player_rating: int | None = None,
+    eco: str | None = None,
 ) -> CoachingOutcome:
     """Coach one MoveAnalysis dict. Raises DeepSeekError if DeepSeek fails."""
     label = classify(move)
     kind = NOTE_KINDS[label]
     position = coaching_input_from_analysis(move)
-    evidence = gather_evidence(position, label, recent_ids, player_rating)
+    evidence = gather_evidence(position, label, recent_ids, player_rating, eco)
     position = position.model_copy(
         update={"passages": evidence.passages, "games": evidence.games}
     )
