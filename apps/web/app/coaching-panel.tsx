@@ -1,28 +1,32 @@
 import {
-  formatPuzzleTheme,
-  formatTheme,
   MASTER_GAMES_CREDIT,
   numberedMoves,
   PUZZLES_CREDIT,
+  formatPuzzleTheme,
   type CitedGame,
   type CoachingState,
 } from "./coaching";
-import { LABEL_STYLES, type MoveLabel } from "./move-labels";
 
 function MasterGame({ game }: { game: CitedGame }) {
   return (
-    <li>
-      <p>
-        {game.white} ({game.white_elo}) vs {game.black} ({game.black_elo}),{" "}
-        {game.event}, {game.year}, {game.result}
+    <li className="rounded-lg border border-neutral-200 p-3">
+      <p className="font-medium text-neutral-900">
+        {game.white} vs {game.black}
       </p>
-      <details className="pl-3">
-        <summary className="cursor-pointer">Show the game</summary>
-        <p className="mt-1 font-mono">
+      <p className="text-xs text-neutral-500">
+        {game.event}, {game.year} · {game.result}
+      </p>
+      <details className="mt-1">
+        <summary className="cursor-pointer text-sm text-neutral-700 underline-offset-2 hover:underline">
+          Show the game
+        </summary>
+        <p className="mt-2 font-mono text-xs leading-relaxed text-neutral-700">
           {numberedMoves(game.moves, game.ply).map((move, ply) => (
             <span key={ply}>
               {move.highlight ? (
-                <strong className="underline">{move.text}</strong>
+                <strong className="rounded bg-amber-100 px-0.5 text-neutral-900">
+                  {move.text}
+                </strong>
               ) : (
                 move.text
               )}{" "}
@@ -37,125 +41,126 @@ function MasterGame({ game }: { game: CitedGame }) {
 export function CoachingPanel({
   state,
   onRequest,
-  label,
+  moveNumber,
 }: {
   state: CoachingState | undefined;
   onRequest: () => void;
-  label: MoveLabel;
+  moveNumber: number;
 }) {
-  const action = `Coach me on this ${LABEL_STYLES[label].name.toLowerCase()} move`;
   if (!state || state.status === "error") {
     return (
       <div className="flex flex-col gap-2">
         <button
           type="button"
           onClick={onRequest}
-          className="self-start border px-4 py-2"
+          className="self-start rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
         >
-          {state ? "Try again" : action}
+          {state ? "Try again" : "Get coaching"}
         </button>
-        {state && <p role="alert">{state.message}</p>}
+        {state && (
+          <p role="alert" className="text-sm text-red-700">
+            {state.message}
+          </p>
+        )}
       </div>
     );
   }
 
   if (state.status === "loading") {
-    return <p role="status">Your coach is looking at this position...</p>;
+    return (
+      <p role="status" className="text-sm text-neutral-600">
+        Your coach is looking at this position...
+      </p>
+    );
   }
 
-  const { note, explanation, puzzles } = state.result;
-  const practice = puzzles.length > 0 && (
-    <div>
-      <h4 className="font-semibold">Practice this pattern</h4>
-      <ul className="mt-1 space-y-1 text-sm">
-        {puzzles.map((puzzle) => (
-          <li key={puzzle.id}>
-            <a
-              href={puzzle.url}
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              Puzzle {puzzle.id}
-            </a>{" "}
-            (rated {puzzle.rating}, you play {puzzle.solver}):{" "}
-            {puzzle.themes.map(formatPuzzleTheme).join(", ")}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-1 text-xs">{PUZZLES_CREDIT}</p>
+  const { note, explanation, games, puzzles, passages } = state.result;
+  const shown = note ?? explanation;
+  const idea = note
+    ? [note.what_went_wrong, note.better_idea]
+    : explanation
+      ? [explanation.idea, explanation.what_next]
+      : [];
+
+  const examples = (games.length > 0 ||
+    puzzles.length > 0 ||
+    passages.length > 0) && (
+    <div className="flex flex-col gap-3">
+      <h4 className="font-semibold text-neutral-900">See it in action</h4>
+      {games.length > 0 && (
+        <div>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {games.map((game) => (
+              <MasterGame key={game.id} game={game} />
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-neutral-400">{MASTER_GAMES_CREDIT}</p>
+        </div>
+      )}
+      {puzzles.length > 0 && (
+        <div>
+          <ul className="flex flex-wrap gap-2">
+            {puzzles.map((puzzle) => (
+              <li key={puzzle.id}>
+                <a
+                  href={puzzle.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block rounded-lg border border-neutral-200 px-3 py-2 text-sm hover:border-neutral-400"
+                >
+                  <span className="font-medium text-neutral-900">
+                    Practice: {puzzle.themes.map(formatPuzzleTheme)[0]}
+                  </span>
+                  <span className="block text-xs text-neutral-500">
+                    Rated {puzzle.rating} · you play {puzzle.solver}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-neutral-400">{PUZZLES_CREDIT}</p>
+        </div>
+      )}
+      {passages.length > 0 && (
+        <ol className="space-y-1 text-xs text-neutral-500">
+          {passages.map((passage, index) => (
+            <li key={passage.id}>
+              [{index + 1}] “{passage.text}”
+              {passage.source && <span> — {passage.source}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
-  const sections = note
-    ? [
-        { title: "What went wrong", text: note.what_went_wrong },
-        { title: "A better idea", text: note.better_idea },
-      ]
-    : explanation
-      ? [
-          { title: "What this move does", text: explanation.idea },
-          { title: "What comes next", text: explanation.what_next },
-        ]
-      : null;
-  const shown = note ?? explanation;
-  if (!shown || !sections) {
+
+  if (!shown) {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3 text-sm text-neutral-700">
         <p>
           The coach&apos;s explanation didn&apos;t match Stockfish&apos;s
-          analysis, so it was not shown. Stockfish&apos;s best line below is
+          analysis, so it was not shown. Stockfish&apos;s suggested line is
           still accurate.
         </p>
-        {practice}
+        {examples}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2 border p-4">
-      <p className="font-semibold">{shown.headline}</p>
-      {sections.map((section) => (
-        <div key={section.title}>
-          <h4 className="font-semibold">{section.title}</h4>
-          <p>{section.text}</p>
-        </div>
-      ))}
-      {state.result.passages.length > 0 && (
-        <div>
-          <h4 className="font-semibold">Sources</h4>
-          <ul className="mt-1 space-y-2 text-sm">
-            {state.result.passages.map((passage) => (
-              <li key={passage.id}>
-                <blockquote className="border-l-2 pl-3 italic">
-                  {passage.text}
-                </blockquote>
-                {passage.source && <p className="pl-3">— {passage.source}</p>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {state.result.games.length > 0 && (
-        <div>
-          <h4 className="font-semibold">
-            {note
-              ? "Masters who found the better move"
-              : "Masters who played this move too"}
-          </h4>
-          <ul className="mt-1 space-y-2 text-sm">
-            {state.result.games.map((game) => (
-              <MasterGame key={game.id} game={game} />
-            ))}
-          </ul>
-          <p className="mt-1 text-xs">{MASTER_GAMES_CREDIT}</p>
-        </div>
-      )}
-      {practice}
-      {shown.themes.length > 0 && (
-        <p className="text-sm">
-          Themes: {shown.themes.map(formatTheme).join(", ")}
-        </p>
-      )}
+    <div className="flex flex-col gap-4">
+      <h3 className="text-xl font-semibold text-neutral-900">
+        Move {moveNumber} – {shown.headline}
+      </h3>
+      <div>
+        <h4 className="font-semibold text-neutral-900">The idea</h4>
+        {idea.map((text) => (
+          <p key={text} className="mt-1 text-neutral-700">
+            {text}
+          </p>
+        ))}
+      </div>
+      {examples}
     </div>
   );
 }

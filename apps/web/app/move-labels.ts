@@ -9,15 +9,46 @@ export const MOVE_LABELS = [
 
 export type MoveLabel = (typeof MOVE_LABELS)[number];
 
-type LabelStyle = { name: string; symbol: string; className: string };
+type LabelStyle = {
+  name: string;
+  symbol: string;
+  className: string;
+  /** Background and text colours for the small label pills. */
+  pillClassName: string;
+};
 
 /** Standard annotation symbols; "good" moves get no symbol. */
 export const LABEL_STYLES: Record<MoveLabel, LabelStyle> = {
-  brilliant: { name: "Brilliant", symbol: "!!", className: "text-cyan-700" },
-  great: { name: "Great", symbol: "!", className: "text-blue-700" },
-  good: { name: "Good", symbol: "", className: "text-neutral-600" },
-  mistake: { name: "Mistake", symbol: "?", className: "text-orange-600" },
-  blunder: { name: "Blunder", symbol: "??", className: "text-red-700" },
+  brilliant: {
+    name: "Brilliant",
+    symbol: "!!",
+    className: "text-emerald-700",
+    pillClassName: "bg-emerald-50 text-emerald-700",
+  },
+  great: {
+    name: "Great",
+    symbol: "!",
+    className: "text-blue-700",
+    pillClassName: "bg-blue-50 text-blue-700",
+  },
+  good: {
+    name: "Good",
+    symbol: "",
+    className: "text-neutral-600",
+    pillClassName: "bg-neutral-100 text-neutral-600",
+  },
+  mistake: {
+    name: "Mistake",
+    symbol: "?",
+    className: "text-orange-600",
+    pillClassName: "bg-orange-50 text-orange-700",
+  },
+  blunder: {
+    name: "Blunder",
+    symbol: "??",
+    className: "text-red-700",
+    pillClassName: "bg-red-50 text-red-700",
+  },
 };
 
 export function isMoveLabel(value: unknown): value is MoveLabel {
