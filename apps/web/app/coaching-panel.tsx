@@ -1,13 +1,26 @@
+"use client";
+
+import { useState } from "react";
+
 import {
   MASTER_GAMES_CREDIT,
-  numberedMoves,
   PUZZLES_CREDIT,
   formatPuzzleTheme,
   type CitedGame,
   type CoachingState,
 } from "./coaching";
+import { gamePgn } from "./game-replay";
+import { GameViewer } from "./game-viewer";
 
-function MasterGame({ game }: { game: CitedGame }) {
+function MasterGame({
+  game,
+  onOpenGame,
+}: {
+  game: CitedGame;
+  onOpenGame?: (pgn: string) => void;
+}) {
+  // Replay the game only once someone opens it.
+  const [open, setOpen] = useState(false);
   return (
     <li className="border border-neutral-200 p-3">
       <p className="font-medium text-neutral-900">
@@ -32,23 +45,23 @@ function MasterGame({ game }: { game: CitedGame }) {
           )}
         </div>
       )}
-      <details className="mt-1">
+      <details
+        className="mt-1"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer text-sm text-neutral-700 underline-offset-2 hover:underline">
           Show the game
         </summary>
-        <p className="mt-2 font-mono text-xs leading-relaxed text-neutral-700">
-          {numberedMoves(game.moves, game.ply).map((move, ply) => (
-            <span key={ply}>
-              {move.highlight ? (
-                <strong className="bg-amber-100 px-0.5 text-neutral-900">
-                  {move.text}
-                </strong>
-              ) : (
-                move.text
-              )}{" "}
-            </span>
-          ))}
-        </p>
+        {open && <GameViewer game={game} />}
+        {open && onOpenGame && (
+          <button
+            type="button"
+            onClick={() => onOpenGame(gamePgn(game))}
+            className="mt-2 border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-800 hover:border-neutral-500"
+          >
+            Open in analyzer
+          </button>
+        )}
       </details>
     </li>
   );
@@ -58,10 +71,13 @@ export function CoachingPanel({
   state,
   onRequest,
   moveNumber,
+  onOpenGame,
 }: {
   state: CoachingState | undefined;
   onRequest: () => void;
   moveNumber: number;
+  /** Analyze a master game as the main game. */
+  onOpenGame?: (pgn: string) => void;
 }) {
   if (!state || state.status === "error") {
     return (
@@ -107,7 +123,7 @@ export function CoachingPanel({
         <div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {games.map((game) => (
-              <MasterGame key={game.id} game={game} />
+              <MasterGame key={game.id} game={game} onOpenGame={onOpenGame} />
             ))}
           </ul>
           <p className="mt-1 text-xs text-neutral-400">{MASTER_GAMES_CREDIT}</p>
