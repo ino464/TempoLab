@@ -9,7 +9,6 @@ import {
   formatTheme,
   loadRecentPassages,
   moverRating,
-  numberedMoves,
   parseCoachingResponse,
   playerRatings,
   openingCode,
@@ -180,15 +179,6 @@ test("parses cited master games and tolerates older replies without them", () =>
   assert.throws(() =>
     parseCoachingResponse({ ...reply, games: [{ ...game, ply: "3" }] }),
   );
-});
-
-test("numbers a game's moves and marks the master's move", () => {
-  assert.deepEqual(numberedMoves(game.moves, game.ply), [
-    { text: "1. f3", highlight: false },
-    { text: "e5", highlight: false },
-    { text: "2. g4", highlight: false },
-    { text: "Qh4#", highlight: true },
-  ]);
 });
 
 const puzzle = {

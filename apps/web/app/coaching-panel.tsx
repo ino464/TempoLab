@@ -1,13 +1,19 @@
+"use client";
+
+import { useState } from "react";
+
 import {
   MASTER_GAMES_CREDIT,
-  numberedMoves,
   PUZZLES_CREDIT,
   formatPuzzleTheme,
   type CitedGame,
   type CoachingState,
 } from "./coaching";
+import { GameViewer } from "./game-viewer";
 
 function MasterGame({ game }: { game: CitedGame }) {
+  // Replay the game only once someone opens it.
+  const [open, setOpen] = useState(false);
   return (
     <li className="border border-neutral-200 p-3">
       <p className="font-medium text-neutral-900">
@@ -32,23 +38,14 @@ function MasterGame({ game }: { game: CitedGame }) {
           )}
         </div>
       )}
-      <details className="mt-1">
+      <details
+        className="mt-1"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer text-sm text-neutral-700 underline-offset-2 hover:underline">
           Show the game
         </summary>
-        <p className="mt-2 font-mono text-xs leading-relaxed text-neutral-700">
-          {numberedMoves(game.moves, game.ply).map((move, ply) => (
-            <span key={ply}>
-              {move.highlight ? (
-                <strong className="bg-amber-100 px-0.5 text-neutral-900">
-                  {move.text}
-                </strong>
-              ) : (
-                move.text
-              )}{" "}
-            </span>
-          ))}
-        </p>
+        {open && <GameViewer game={game} />}
       </details>
     </li>
   );

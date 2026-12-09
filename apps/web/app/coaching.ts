@@ -350,17 +350,6 @@ export async function fetchCoaching(
   return parseCoachingResponse(await response.json());
 }
 
-/** A game's moves as numbered text, marking the move played from our position. */
-export function numberedMoves(
-  moves: string[],
-  highlightPly: number,
-): { text: string; highlight: boolean }[] {
-  return moves.map((san, ply) => ({
-    text: ply % 2 === 0 ? `${ply / 2 + 1}. ${san}` : san,
-    highlight: ply === highlightPly,
-  }));
-}
-
 /** "discoveredAttack" -> "Discovered attack", "mateIn2" -> "Mate in 2". */
 export function formatPuzzleTheme(theme: string): string {
   return formatTheme(
