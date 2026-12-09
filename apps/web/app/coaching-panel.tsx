@@ -9,9 +9,16 @@ import {
   type CitedGame,
   type CoachingState,
 } from "./coaching";
+import { gamePgn } from "./game-replay";
 import { GameViewer } from "./game-viewer";
 
-function MasterGame({ game }: { game: CitedGame }) {
+function MasterGame({
+  game,
+  onOpenGame,
+}: {
+  game: CitedGame;
+  onOpenGame?: (pgn: string) => void;
+}) {
   // Replay the game only once someone opens it.
   const [open, setOpen] = useState(false);
   return (
@@ -46,6 +53,15 @@ function MasterGame({ game }: { game: CitedGame }) {
           Show the game
         </summary>
         {open && <GameViewer game={game} />}
+        {open && onOpenGame && (
+          <button
+            type="button"
+            onClick={() => onOpenGame(gamePgn(game))}
+            className="mt-2 border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-800 hover:border-neutral-500"
+          >
+            Open in analyzer
+          </button>
+        )}
       </details>
     </li>
   );
@@ -55,10 +71,13 @@ export function CoachingPanel({
   state,
   onRequest,
   moveNumber,
+  onOpenGame,
 }: {
   state: CoachingState | undefined;
   onRequest: () => void;
   moveNumber: number;
+  /** Analyze a master game as the main game. */
+  onOpenGame?: (pgn: string) => void;
 }) {
   if (!state || state.status === "error") {
     return (
@@ -104,7 +123,7 @@ export function CoachingPanel({
         <div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {games.map((game) => (
-              <MasterGame key={game.id} game={game} />
+              <MasterGame key={game.id} game={game} onOpenGame={onOpenGame} />
             ))}
           </ul>
           <p className="mt-1 text-xs text-neutral-400">{MASTER_GAMES_CREDIT}</p>

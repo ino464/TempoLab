@@ -482,6 +482,13 @@ export default function Home() {
     void analyze(EXAMPLE_PGN);
   }
 
+  /** Replace the current game with a master game from the coaching panel. */
+  function openGame(text: string) {
+    setPgn(text);
+    void analyze(text);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   const replay = useMemo(
     () =>
       selectedPosition
@@ -771,6 +778,7 @@ export default function Home() {
                   state={coaching[selectedPosition.ply]}
                   onRequest={() => requestCoaching(selectedPosition)}
                   moveNumber={moveNumberOf(selectedPosition.ply)}
+                  onOpenGame={openGame}
                 />
               </section>
 

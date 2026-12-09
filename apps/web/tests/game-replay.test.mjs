@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { moveLabel, replayGame } from "../app/game-replay.ts";
+import { gamePgn, moveLabel, replayGame } from "../app/game-replay.ts";
 
 test("replays a game from the start, with an arrow for each move", () => {
   const positions = replayGame(["f3", "e5", "g4", "Qh4#"]);
@@ -30,4 +30,31 @@ test("labels White's and Black's moves", () => {
   assert.equal(moveLabel(1, "e4"), "1. e4");
   assert.equal(moveLabel(2, "e5"), "1... e5");
   assert.equal(moveLabel(23, "O-O-O"), "12. O-O-O");
+});
+
+test("turns a cited game into PGN the analyzer can read", () => {
+  const pgn = gamePgn({
+    white: "Magnus Carlsen",
+    black: 'Fabiano "Fab" Caruana',
+    white_elo: 2830,
+    black_elo: 0,
+    event: "Norway Chess",
+    year: "2019",
+    result: "0-1",
+    moves: ["f3", "e5", "g4", "Qh4#"],
+  });
+  assert.equal(
+    pgn,
+    [
+      '[Event "Norway Chess"]',
+      '[Date "2019.??.??"]',
+      '[White "Magnus Carlsen"]',
+      "[Black \"Fabiano 'Fab' Caruana\"]",
+      '[Result "0-1"]',
+      '[WhiteElo "2830"]',
+      "",
+      "1. f3 e5 2. g4 Qh4# 0-1",
+      "",
+    ].join("\n"),
+  );
 });

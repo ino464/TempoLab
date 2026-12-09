@@ -42,3 +42,34 @@ export function moveLabel(ply: number, san: string): string {
   const number = Math.ceil(ply / 2);
   return ply % 2 === 1 ? `${number}. ${san}` : `${number}... ${san}`;
 }
+
+type PgnGame = {
+  white: string;
+  black: string;
+  white_elo: number;
+  black_elo: number;
+  event: string;
+  year: string;
+  result: string;
+  moves: string[];
+};
+
+/** A cited master game as PGN text, ready to analyze like an uploaded game. */
+export function gamePgn(game: PgnGame): string {
+  const tag = (name: string, value: string) =>
+    `[${name} "${value.replaceAll("\\", "").replaceAll('"', "'")}"]`;
+  const year = /^\d{4}$/.test(game.year) ? game.year : "????";
+  const headers = [
+    tag("Event", game.event),
+    tag("Date", `${year}.??.??`),
+    tag("White", game.white),
+    tag("Black", game.black),
+    tag("Result", game.result),
+    ...(game.white_elo > 0 ? [tag("WhiteElo", String(game.white_elo))] : []),
+    ...(game.black_elo > 0 ? [tag("BlackElo", String(game.black_elo))] : []),
+  ];
+  const moves = game.moves.map((san, ply) =>
+    ply % 2 === 0 ? `${ply / 2 + 1}. ${san}` : san,
+  );
+  return `${headers.join("\n")}\n\n${[...moves, game.result].join(" ")}\n`;
+}
