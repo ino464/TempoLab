@@ -77,6 +77,15 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(codes(issues), ["unverified_move_in_text"])
         self.assertIn("O-O", issues[0].detail)
 
+    def test_thinking_aloud_is_rejected(self):
+        rambling = note(
+            better_idea="The queen looks pinned by the bishop? No, it's on the "
+            "other diagonal. Wait, actually the diagonal is open."
+        )
+        self.assertEqual(codes(verify(rambling, position())), ["thinking_aloud"])
+        fine = note(better_idea="Why does Qh4 work? The h4-e1 diagonal is open.")
+        self.assertEqual(verify(fine, position()), [])
+
     def test_citations_must_match_passages(self):
         self.assertEqual(
             codes(verify(note(citations=["P1"]), position())), ["unknown_citation"]

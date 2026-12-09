@@ -309,7 +309,10 @@ test("parses similar-position games with their reasons", () => {
   const reply = { note, issues: [], attempts: 1, games: [similar] };
   assert.deepEqual(parseCoachingResponse(reply).games, [similar]);
   assert.throws(() =>
-    parseCoachingResponse({ ...reply, games: [{ ...similar, match: "close" }] }),
+    parseCoachingResponse({
+      ...reply,
+      games: [{ ...similar, match: "close" }],
+    }),
   );
   assert.throws(() =>
     parseCoachingResponse({ ...reply, games: [{ ...similar, reasons: "x" }] }),

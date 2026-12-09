@@ -5,7 +5,7 @@ import chess
 
 from app.coaching.coach import coaching_input_from_analysis
 from app.coaching.pipeline import gather_evidence, is_legal_move, run_coaching
-from app.coaching.schemas import Passage
+from app.coaching.schemas import GameExample, Passage
 
 E4 = {
     "centipawn": 0,
@@ -29,6 +29,19 @@ EXPLANATION = {
     "citations": ["P1"],
 }
 PASSAGES = [Passage(id="P1", text="Take the center."), Passage(id="P2", text="x")]
+GAME = GameExample(
+    id="G1",
+    white="Magnus Carlsen",
+    black="Fabiano Caruana",
+    white_elo=2830,
+    black_elo=2800,
+    event="Norway Chess",
+    year="2019",
+    result="1-0",
+    next_move="e2e4",
+    ply=0,
+    moves=["e4"],
+)
 
 
 class PipelineTests(unittest.TestCase):
@@ -64,12 +77,14 @@ class PipelineTests(unittest.TestCase):
             evidence = gather_evidence(self.position, "good")
         self.assertEqual(evidence.passages, [])
 
-    def test_run_coaching_keeps_only_cited_sources(self):
+    def test_run_coaching_keeps_cited_passages_and_all_games(self):
+        self.mocks["examples_for"].return_value = [GAME]  # not cited below
         outcome = run_coaching(E4, lambda messages: EXPLANATION)
         self.assertEqual((outcome.label, outcome.kind), ("good", "explanation"))
         self.assertIsNone(outcome.note)
         self.assertEqual(outcome.explanation.headline, EXPLANATION["headline"])
         self.assertEqual([p.id for p in outcome.passages], ["P1"])
+        self.assertEqual([g.id for g in outcome.games], ["G1"])
         self.assertEqual(outcome.attempts, 1)
 
 

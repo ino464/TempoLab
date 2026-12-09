@@ -170,12 +170,11 @@ class CoachingAPITests(unittest.TestCase):
         self.assertIn("[G7] Magnus Carlsen (2830) vs Fabiano Caruana", seen["prompt"])
         self.assertEqual(self.examples_for.call_args.kwargs["recent_ids"], ["G3"])
 
-    def test_uncited_games_are_not_returned(self):
+    def test_uncited_games_are_still_returned(self):
         self.examples_for.return_value = [GameExample(**GAME)]
         self.use(lambda messages: NOTE)
-        self.assertEqual(
-            self.client.post("/api/v1/coach", json=MOVE).json()["games"], []
-        )
+        games = self.client.post("/api/v1/coach", json=MOVE).json()["games"]
+        self.assertEqual([g["id"] for g in games], ["G7"])
 
     def test_game_lookup_failure_still_coaches(self):
         self.examples_for.side_effect = OSError("locked")
